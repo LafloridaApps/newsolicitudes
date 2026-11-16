@@ -73,6 +73,7 @@ public class PdfDtoMapper {
                 .nombres(funcionario.getNombre())
                 .depto(departamento.getNombre())
                 .escalafon(funcionario.getTipoContrato())
+                .tipoContrato(tipoContratoFirma(funcionario))
                 .grado(funcionario.getGrado().toString())
                 .telefono("0")
                 .rutJefe(rutJefe)
@@ -89,6 +90,16 @@ public class PdfDtoMapper {
             dto.setPostergadoMensaje(postergacion.getGlosa());
         }
         return dto;
+    }
+
+    /** Usa la clasificación contractual existente; los códigos presupuestarios no identifican el régimen por texto. */
+    private Integer tipoContratoFirma(FuncionarioResponseApi funcionario) {
+        Integer ident = funcionario.getIdent();
+        if (ident == null || ident <= 0) {
+            throw new com.newsolicitudes.newsolicitudes.exceptions.DocumentException(
+                    "No se puede firmar: el funcionario no tiene un régimen contractual válido.");
+        }
+        return ident == 1 ? 1 : 2;
     }
 
     private FuncionarioResponseApi validaJefe(DepartamentoResponse departamento, Solicitud solicitud) {

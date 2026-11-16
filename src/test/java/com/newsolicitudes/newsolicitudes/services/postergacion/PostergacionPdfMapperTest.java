@@ -36,6 +36,7 @@ class PostergacionPdfMapperTest {
         solicitud.setCantidadDias(5.0);
         var funcionario = new FuncionarioResponseApi();
         funcionario.setRut(100);
+        funcionario.setIdent(1);
         funcionario.setGrado(1);
         var jefe = new FuncionarioResponseApi();
         jefe.setRut(200);
@@ -61,5 +62,23 @@ class PostergacionPdfMapperTest {
         assertEquals(1, dto.getEstadoPostergado());
         assertEquals(postergacion.getGlosa(), dto.getPostergadoMensaje());
         assertEquals("300", dto.getRutDirector());
+        assertEquals(1, dto.getTipoContrato());
+        var jsonMapper = new tools.jackson.databind.ObjectMapper();
+        assertEquals(1, jsonMapper.valueToTree(dto).get("tipoContrato").asInt());
+        for (Integer regimen : java.util.List.of(11, 18, 20)) {
+            funcionario.setIdent(regimen);
+            funcionario.setTipoContrato("21.04.004.066");
+            dto = mapper.toPdfDto(solicitud);
+            assertEquals(2, jsonMapper.valueToTree(dto).get("tipoContrato").asInt());
+            assertEquals(1, dto.getEstadoPostergado());
+            solicitud.setEstado(Solicitud.EstadoSolicitud.APROBADA);
+            assertEquals(2, mapper.toPdfDto(solicitud).getTipoContrato());
+            solicitud.setEstado(Solicitud.EstadoSolicitud.POSTERGADA);
+        }
+        for (Integer invalido : java.util.Arrays.asList(null, 0, -1)) {
+            funcionario.setIdent(invalido);
+            assertThrows(com.newsolicitudes.newsolicitudes.exceptions.DocumentException.class,
+                    () -> mapper.toPdfDto(solicitud));
+        }
     }
 }

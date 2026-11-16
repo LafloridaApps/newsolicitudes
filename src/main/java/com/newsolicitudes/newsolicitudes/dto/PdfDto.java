@@ -15,6 +15,7 @@ public class PdfDto {
 
     private Long idSol;
     private Long tipoSolicitud;
+    private Integer tipoContrato;
     private String jornada;
     private String nroIniDia;
     private String mesIni;
@@ -38,6 +39,7 @@ public class PdfDto {
     private final String anio;
 
     private PdfDto(Builder builder) {
+        this.tipoContrato = builder.tipoContrato;
         this.idSol = builder.idSol;
         this.jornada = builder.jornada;
         this.nroIniDia = builder.nroIniDia;
@@ -66,6 +68,10 @@ public class PdfDto {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public Integer getTipoContrato() {
+        return tipoContrato;
     }
 
     public Long getIdSol() {
@@ -252,6 +258,7 @@ public class PdfDto {
 
         private Long idSol;
         private Long tipoSolicitud;
+        private Integer tipoContrato;
         private String jornada;
         private String nroIniDia;
         private String mesIni;
@@ -276,6 +283,11 @@ public class PdfDto {
 
         public Builder idSol(Long idSol) {
             this.idSol = idSol;
+            return this;
+        }
+
+        public Builder tipoContrato(Integer tipoContrato) {
+            this.tipoContrato = tipoContrato;
             return this;
         }
 
