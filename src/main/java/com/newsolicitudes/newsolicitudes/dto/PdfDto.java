@@ -2,6 +2,17 @@ package com.newsolicitudes.newsolicitudes.dto;
 
 public class PdfDto {
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Integer estadoPostergado;
+    @com.fasterxml.jackson.annotation.JsonProperty("PostergadoMensaje")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String postergadoMensaje;
+
+    public Integer getEstadoPostergado() { return estadoPostergado; }
+    public void setEstadoPostergado(Integer value) { estadoPostergado = value; }
+    public String getPostergadoMensaje() { return postergadoMensaje; }
+    public void setPostergadoMensaje(String value) { postergadoMensaje = value; }
+
     private Long idSol;
     private Long tipoSolicitud;
     private String jornada;
@@ -24,7 +35,7 @@ public class PdfDto {
     private String rutDirector;
     private String nombreDirector;
     private String nombreSolicitud;
-    private String anio;
+    private final String anio;
 
     private PdfDto(Builder builder) {
         this.idSol = builder.idSol;

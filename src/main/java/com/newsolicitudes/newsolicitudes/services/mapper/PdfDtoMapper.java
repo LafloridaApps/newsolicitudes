@@ -1,5 +1,6 @@
 package com.newsolicitudes.newsolicitudes.services.mapper;
 
+import com.newsolicitudes.newsolicitudes.repositories.PostergacionRepository;
 import java.time.format.TextStyle;
 import java.util.Locale;
 import java.util.Objects;
@@ -26,11 +27,14 @@ public class PdfDtoMapper {
     private final ApiDepartamentoService apiDepartamentoService;
     private final FirmanteService firmanteService;
     private final SubroganciaRepository subroganciaRepository;
+    private final PostergacionRepository postergacionRepository;
 
     public PdfDtoMapper(ApiExtFuncionarioService apiExtFuncionarioService,
             ApiDepartamentoService apiDepartamentoService,
             FirmanteService firmanteService,
-            SubroganciaRepository subroganciaRepository) {
+            SubroganciaRepository subroganciaRepository,
+            PostergacionRepository postergacionRepository) {
+        this.postergacionRepository = postergacionRepository;
         this.apiExtFuncionarioService = apiExtFuncionarioService;
         this.apiDepartamentoService = apiDepartamentoService;
         this.firmanteService = firmanteService;
@@ -54,7 +58,7 @@ public class PdfDtoMapper {
         String rutDirector = director != null && director.getRut() != null ? String.valueOf(director.getRut()) : null;
         String nombreDirector = director != null && director.getNombre() != null ? director.getNombre() + " " + Objects.toString(director.getApellidoPaterno(), "") : null;
 
-        return PdfDto.builder()
+        PdfDto dto = PdfDto.builder()
                 .idSol(solicitud.getId())
                 .jornada(getJornada(solicitud))
                 .nroIniDia(String.valueOf(solicitud.getFechaInicio().getDayOfMonth()))
@@ -78,6 +82,13 @@ public class PdfDtoMapper {
                 .tipoSolicitud(getTipoSolicitud(solicitud.getTipoSolicitud()))
                 .anio(String.valueOf(solicitud.getFechaTermino().getYear()))
                 .build();
+        if (solicitud.getEstado() == Solicitud.EstadoSolicitud.POSTERGADA) {
+            var postergacion = postergacionRepository.findBySolicitud(solicitud)
+                    .orElseThrow(() -> new IllegalStateException("No existe el motivo de postergación"));
+            dto.setEstadoPostergado(1);
+            dto.setPostergadoMensaje(postergacion.getGlosa());
+        }
+        return dto;
     }
 
     private FuncionarioResponseApi validaJefe(DepartamentoResponse departamento, Solicitud solicitud) {

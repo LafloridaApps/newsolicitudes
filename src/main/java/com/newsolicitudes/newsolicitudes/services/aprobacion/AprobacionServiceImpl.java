@@ -109,7 +109,9 @@ public class AprobacionServiceImpl implements AprobacionService {
         derivacion.setEstadoDerivacion(EstadoDerivacion.FINALIZADA);
         derivacionRepository.save(derivacion);
 
-        solicitud.setEstado(EstadoSolicitud.APROBADA);
+        if (solicitud.getEstado() != EstadoSolicitud.POSTERGADA) {
+            solicitud.setEstado(EstadoSolicitud.APROBADA);
+        }
         solicitudRepository.save(solicitud);
 
         Aprobacion aprobacion = crearAprobacion(solicitud, request.getAprobadoPor());

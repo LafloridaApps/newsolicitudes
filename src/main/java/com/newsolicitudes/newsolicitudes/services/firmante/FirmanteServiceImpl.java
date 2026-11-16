@@ -42,7 +42,8 @@ public class FirmanteServiceImpl implements FirmanteService {
     }
 
     private Integer getRutFromAprobacion(Solicitud solicitud) {
-        if (solicitud.getEstado() == EstadoSolicitud.APROBADA) {
+        if (solicitud.getEstado() == EstadoSolicitud.APROBADA
+                || solicitud.getEstado() == EstadoSolicitud.POSTERGADA) {
             logger.info("Solicitud {} ya está APROBADA. Buscando firmante en la tabla Aprobacion.", solicitud.getId());
             Optional<Aprobacion> aprobacionOpt = aprobacionRepository.findBySolicitud(solicitud);
             if (aprobacionOpt.isPresent()) {
