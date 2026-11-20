@@ -3,6 +3,7 @@ package com.newsolicitudes.newsolicitudes.entities;
 import java.time.LocalDate;
 import java.util.List;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -52,6 +53,9 @@ public class Solicitud {
 
     private Double cantidadDias;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean diasCorridos;
+
     private Jornada jornadaInicio;
     private Jornada jornadaTermino;
 
@@ -73,6 +77,14 @@ public class Solicitud {
         DIA,
         AM,
         PM
+    }
+
+    public boolean isDiasCorridos() {
+        return diasCorridos;
+    }
+
+    public void setDiasCorridos(boolean diasCorridos) {
+        this.diasCorridos = diasCorridos;
     }
 
     public Long getId() {

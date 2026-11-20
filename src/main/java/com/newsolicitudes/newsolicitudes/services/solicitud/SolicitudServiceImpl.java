@@ -1,8 +1,12 @@
 package com.newsolicitudes.newsolicitudes.services.solicitud;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +27,6 @@ import com.newsolicitudes.newsolicitudes.dto.SolicitudDetalleDto;
 import com.newsolicitudes.newsolicitudes.dto.SolicitudRequest;
 import com.newsolicitudes.newsolicitudes.dto.SolicitudResponse;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaRequest;
-import com.newsolicitudes.newsolicitudes.dto.Trazabilidad;
 import com.newsolicitudes.newsolicitudes.dto.UpdateSolicitudRequest;
 import com.newsolicitudes.newsolicitudes.entities.Aprobacion;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion;
@@ -71,6 +74,7 @@ public class SolicitudServiceImpl implements SolicitudService {
     private final TrazabilidadService trazabilidadService;
     private final SolicitudAnulacionGestor solicitudAnulacionGestor;
     private final SolicitudNotificador solicitudNotificador;
+    private final ValidacionBloqueFeriado validacionBloqueFeriado;
 
     public SolicitudServiceImpl(DerivacionService derivacionService, SolicitudRepository solicitudRepository,
             SubroganciaService subroganciaService,
@@ -83,7 +87,8 @@ public class SolicitudServiceImpl implements SolicitudService {
             CalculadoraDiasService calculadoraDiasService,
             TrazabilidadService trazabilidadService,
             SolicitudAnulacionGestor solicitudAnulacionGestor,
-            SolicitudNotificador solicitudNotificador) {
+            SolicitudNotificador solicitudNotificador,
+            ValidacionBloqueFeriado validacionBloqueFeriado) {
         this.solicitudRepository = solicitudRepository;
         this.derivacionService = derivacionService;
         this.subroganciaService = subroganciaService;
@@ -97,6 +102,7 @@ public class SolicitudServiceImpl implements SolicitudService {
         this.trazabilidadService = trazabilidadService;
         this.solicitudAnulacionGestor = solicitudAnulacionGestor;
         this.solicitudNotificador = solicitudNotificador;
+        this.validacionBloqueFeriado = validacionBloqueFeriado;
     }
 
     // Record privado para encapsular el resultado de la lógica de enrutamiento.
@@ -121,6 +127,7 @@ public class SolicitudServiceImpl implements SolicitudService {
                 throw new SolicitudException("No puede crear solicitudes hasta validar la asociación de su departamento. "
                         + "Reintente la validación o contacte a un administrador.");
             }
+            validarFechasHonorarios(request, funcionario);
             DepartamentoResponse departamentoActual = departamentoService.getDepartamentoById(funcionario.getCodDepto());
 
             if (buscarSolicitudesPendientesAprobacion(request.getTipoSolicitud(), request.getRut())) {
@@ -133,6 +140,7 @@ public class SolicitudServiceImpl implements SolicitudService {
 
             // 3. Calcular días y crear la entidad Solicitud principal.
             double cantidadDias = calculadoraDiasService.calcularDias(request);
+            validacionBloqueFeriado.validar(request, funcionario, cantidadDias);
             Solicitud solicitud = crearYGuardarSolicitud(request, funcionario.getRut(), funcionario.getCodDepto(),
                     cantidadDias);
 
@@ -157,6 +165,22 @@ public class SolicitudServiceImpl implements SolicitudService {
         } catch (Exception e) {
             String causaStr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             throw new SolicitudException(String.format("Error al procesar la creacion de la solicitud para RUT %s: %s", request.getRut(), causaStr), e);
+        }
+    }
+
+    private void validarFechasHonorarios(SolicitudRequest request, FuncionarioResponseApi funcionario) {
+        Integer regimen = funcionario.getIdent();
+        if (regimen == null || regimen <= 1) {
+            return;
+        }
+
+        YearMonth mesActual = YearMonth.from(FechaUtils.fechaActual());
+        LocalDate inicio = request.getFechaInicio();
+        LocalDate fin = request.getFechaFin();
+        if (inicio == null || fin == null
+                || !YearMonth.from(inicio).equals(mesActual) || !YearMonth.from(fin).equals(mesActual)) {
+            throw new SolicitudException(
+                    "Para Honorarios, el permiso debe comenzar y terminar dentro del mes en curso.");
         }
     }
 
@@ -266,8 +290,18 @@ public class SolicitudServiceImpl implements SolicitudService {
         try {
             Pageable pageable = PageRequest.of(page, size, Sort.by(Solicitud::getId).descending());
             Page<Solicitud> solicitudes = solicitudRepository.findByRut(rut, pageable);
+            var ids = solicitudes.getContent().stream().map(Solicitud::getId).toList();
+            Map<Long, Aprobacion> aprobaciones = ids.isEmpty() ? Map.of()
+                    : aprobacionRepository.findBySolicitudIdIn(ids).stream().collect(
+                            Collectors.toMap(Aprobacion::getIdSolicitud, Function.identity()));
+            var trazabilidad = trazabilidadService.construirTrazabilidad(solicitudes.getContent(), aprobaciones);
             List<MiSolicitudDto> miSolicitudes = solicitudes.getContent().stream()
-                    .map(this::mapToMiSolicitudDto)
+                    .map(solicitud -> {
+                        Aprobacion aprobacion = aprobaciones.get(solicitud.getId());
+                        String urlPdf = aprobacion == null ? null : aprobacion.getUrlPdf();
+                        return solicitudMapper.solicitudToMiSolicitudDto(solicitud, urlPdf,
+                                trazabilidad.get(solicitud.getId()));
+                    })
                     .toList();
 
             PageMiSolicitudResponse pageMiSolicitudResponse = new PageMiSolicitudResponse();
@@ -281,13 +315,6 @@ public class SolicitudServiceImpl implements SolicitudService {
         } catch (Exception e) {
             throw new SolicitudException(String.format("Error al obtener solicitudes paginadas para RUT %s", rut), e);
         }
-    }
-
-    // Mapea una entidad Solicitud al DTO utilizado en la lista "Mis Solicitudes".
-    private MiSolicitudDto mapToMiSolicitudDto(Solicitud solicitud) {
-        String urlPdf = getUrlPdf(solicitud);
-        List<Trazabilidad> trazabilidadList = trazabilidadService.construirTrazabilidad(solicitud);
-        return solicitudMapper.solicitudToMiSolicitudDto(solicitud, urlPdf, trazabilidadList);
     }
 
     // Obtiene los detalles completos de una solicitud específica por su ID.
@@ -367,8 +394,11 @@ public class SolicitudServiceImpl implements SolicitudService {
             solicitudRequest.setFechaInicio(solicitud.getFechaInicio());
             solicitudRequest.setFechaFin(solicitud.getFechaTermino());
             solicitudRequest.setTipoSolicitud(solicitud.getTipoSolicitud().name());
-            solicitudRequest.setJornadaInicio(solicitud.getJornadaInicio().name());
-            solicitudRequest.setJornadaTermino(solicitud.getJornadaTermino().name());
+            solicitudRequest.setDiasCorridos(solicitud.isDiasCorridos());
+            if (solicitud.getTipoSolicitud() == TipoSolicitud.ADMINISTRATIVO) {
+                solicitudRequest.setJornadaInicio(solicitud.getJornadaInicio().name());
+                solicitudRequest.setJornadaTermino(solicitud.getJornadaTermino().name());
+            }
 
             double cantidadDias = calculadoraDiasService.calcularDias(solicitudRequest);
             solicitud.setCantidadDias(cantidadDias);

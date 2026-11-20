@@ -4,6 +4,7 @@ import com.newsolicitudes.newsolicitudes.entities.Derivacion;
 import com.newsolicitudes.newsolicitudes.entities.Solicitud;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -39,6 +40,6 @@ public interface DerivacionRepository extends JpaRepository<Derivacion, Long> {
 
     List<Derivacion> findBySolicitud(Solicitud solicitud);
 
-
-
+    @EntityGraph(attributePaths = "entrada")
+    List<Derivacion> findBySolicitudIdInOrderByFechaDerivacionAscIdAsc(List<Long> ids);
 }

@@ -2,8 +2,14 @@ package com.newsolicitudes.newsolicitudes.dto;
 
 import java.time.LocalDate;
 import java.util.List; // Importar List
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 public class FuncionarioResponseApi {
+
+    private static final Pattern CONTRATO_SUPLENCIA = Pattern.compile("\\b(?:SUPLENCIA|SUPLENTE)\\b");
 
     private ConfiguracionDepartamento configuracionDepartamento;
 
@@ -171,6 +177,13 @@ public class FuncionarioResponseApi {
 
     public String getTipoContrato() {
         return tipoContrato;
+    }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public boolean isPermiteDiasCorridos() {
+        String contrato = tipoContrato == null ? "" : tipoContrato.strip().toUpperCase(Locale.ROOT);
+        return !"PLANTA".equals(contrato) && !"CONTRATA".equals(contrato)
+                && !CONTRATO_SUPLENCIA.matcher(contrato).find();
     }
 
     public void setTipoContrato(String tipoContrato) {

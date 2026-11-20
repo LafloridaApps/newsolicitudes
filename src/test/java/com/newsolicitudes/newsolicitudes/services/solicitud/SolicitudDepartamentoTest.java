@@ -22,7 +22,7 @@ class SolicitudDepartamentoTest {
         if (estado != null) funcionario.setConfiguracionDepartamento(new ConfiguracionDepartamento(estado, "17100801", "Oficina"));
         when(funcionarios.getFuncionarioByRut(123)).thenReturn(funcionario);
         var service = new SolicitudServiceImpl(null, solicitudes, null, null, funcionarios,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
         var request = new SolicitudRequest(); request.setRut(123);
         var error = assertThrows(SolicitudException.class, () -> service.createSolicitud(request));
         assertTrue(error.getMessage().contains("asociación"));

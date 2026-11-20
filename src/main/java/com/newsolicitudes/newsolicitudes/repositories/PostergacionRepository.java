@@ -1,5 +1,7 @@
 package com.newsolicitudes.newsolicitudes.repositories;
 
+import java.util.List;
+
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,4 +13,5 @@ public interface PostergacionRepository extends JpaRepository<Postergacion, Long
 
     Optional<Postergacion> findBySolicitud(Solicitud solicitud);
 
+    List<Postergacion> findBySolicitudIdInOrderByIdAsc(List<Long> ids);
 }

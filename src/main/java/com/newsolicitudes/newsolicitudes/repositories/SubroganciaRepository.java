@@ -60,4 +60,6 @@ public interface SubroganciaRepository extends JpaRepository<Subrogancia, Long>,
                           AND (fecha_fin >= :fechaInicio) """, nativeQuery = true)
         Optional<Subrogancia>  existeSubrogancia(Integer jefeDepartamento, LocalDate fechaInicio, LocalDate fechaFin, Long depto);
 
+    List<Subrogancia> findBySubroganteInAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(
+            List<Integer> firmantes, LocalDate hasta, LocalDate desde);
 }

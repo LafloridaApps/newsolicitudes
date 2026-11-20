@@ -24,8 +24,17 @@ public class SolicitudRequest {
     private String tipoSolicitud;
     private String jornadaInicio;
     private String jornadaTermino;
+    private boolean diasCorridos;
     
     private SubroganciaRequest subrogancia;
+
+    public boolean isDiasCorridos() {
+        return diasCorridos;
+    }
+
+    public void setDiasCorridos(boolean diasCorridos) {
+        this.diasCorridos = diasCorridos;
+    }
 
     public String getJornadaInicio() {
         return jornadaInicio;

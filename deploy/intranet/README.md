@@ -15,3 +15,25 @@ Cada deploy.sh remoto se convierte en un wrapper del runtime de la entrega. Acep
 Rollback completo: `python3 /home/desarrollo/intranet/releases/<version>/release_runtime.py rollback`. Restaura contenedores, .env y deploy.sh anteriores. Los dumps son para recuperación manual: no se restaura automáticamente una base de datos porque podría eliminar escrituras concurrentes. Las tablas nuevas son aditivas y no se eliminan al revertir los contenedores.
 
 Se verifica después la salud de APIs, el listado con campos adicionales, diagnóstico departamental, frontend a través de Nginx, rutas React y recursos. Nginx no se modifica. No ejecutar limpiezas globales de Docker.
+
+## Entrega individual del backend de Solicitudes
+
+Desde la raíz del repositorio, con Docker local y acceso SSH al servidor:
+
+```bash
+./deploy/intranet/deploy-newsolicitudes.sh intranet-AAAA.MM.DD.N
+```
+
+Usa una versión nueva por intento. Puedes pasar una referencia Git como segundo
+argumento. Por omisión construye desde `HEAD` e incluye solo archivos del
+commit seleccionado. El script transfiere la imagen con SHA-256 y reutiliza el
+runtime para respaldar el contenedor, su configuración y la base de Solicitudes
+antes de activar la imagen. La activación comprueba `/actuator/health` y revierte
+el servicio si falla.
+
+Para revertir esta entrega mientras siga siendo la versión activa, ejecuta desde
+tu equipo, reemplazando el identificador por la versión desplegada:
+
+```bash
+ssh desarrollo@192.168.10.49 python3 /home/desarrollo/intranet/releases/intranet-AAAA.MM.DD.N/release_runtime.py rollback
+```

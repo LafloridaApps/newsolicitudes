@@ -4,5 +4,6 @@ public enum EstadoTrazabilidad {
     PENDIENTE,
     RECIBIDO,
     REALIZADO,
-    POSTERGADA
+    POSTERGADA,
+    ANULADA
 }

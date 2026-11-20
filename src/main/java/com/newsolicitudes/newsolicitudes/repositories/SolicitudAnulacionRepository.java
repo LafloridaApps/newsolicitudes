@@ -1,5 +1,7 @@
 package com.newsolicitudes.newsolicitudes.repositories;
 
+import java.util.List;
+
 import com.newsolicitudes.newsolicitudes.entities.SolicitudAnulacion;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -13,4 +15,6 @@ public interface SolicitudAnulacionRepository extends JpaRepository<SolicitudAnu
     // Agrega esta nueva línea para solucionar el error actual:
     Optional<SolicitudAnulacion> findBySolicitudIdAndEstado(Long solicitudId, SolicitudAnulacion.EstadoSolicitudAnulacion estado);
 
+    List<SolicitudAnulacion> findBySolicitudIdInAndEstado(List<Long> ids,
+            SolicitudAnulacion.EstadoSolicitudAnulacion estado);
 }

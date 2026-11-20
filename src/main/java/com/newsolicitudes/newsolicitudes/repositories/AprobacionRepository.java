@@ -27,4 +27,6 @@ public interface AprobacionRepository extends JpaRepository<Aprobacion, Long> {
                         @Param("fechaFin") LocalDate fechaFin, Pageable pageable);
 
         boolean existsBySolicitud(Solicitud solicitud);
+
+    List<Aprobacion> findBySolicitudIdIn(List<Long> ids);
 }

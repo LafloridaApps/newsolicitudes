@@ -52,6 +52,7 @@ public class SolicitudMapper {
             double cantidadDias) {
         Solicitud solicitud = new Solicitud();
         solicitud.setCantidadDias(cantidadDias);
+        solicitud.setDiasCorridos(request.isDiasCorridos());
         solicitud.setFechaSolicitud(request.getFechaSolicitud());
         solicitud.setFechaInicio(request.getFechaInicio());
         solicitud.setFechaTermino(request.getFechaFin());
