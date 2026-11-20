@@ -108,8 +108,13 @@ public class DerivacionServiceImpl implements DerivacionService {
     @Override
     @Transactional(rollbackFor = DerivacionExceptions.class)
     public void crearSiguienteDerivacion(Long idDerivacionAnterior, Integer rutUsuario) {
+        Derivacion derivacionAnterior = getDerivacionBydId(idDerivacionAnterior);
+        if (derivacionAnterior.getTipo() != TipoDerivacion.VISACION
+                || derivacionAnterior.getEstadoDerivacion() != EstadoDerivacion.PENDIENTE) {
+            throw new DerivacionExceptions("Solo se pueden derivar movimientos de visación pendientes.");
+        }
+
         try {
-            Derivacion derivacionAnterior = getDerivacionBydId(idDerivacionAnterior);
             Solicitud solicitud = derivacionAnterior.getSolicitud();
             DepartamentoResponse departamentoActual = departamentoService.getDepartamentoById(derivacionAnterior.getIdDepto());
 
