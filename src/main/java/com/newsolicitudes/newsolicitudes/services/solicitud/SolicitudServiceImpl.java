@@ -1,7 +1,6 @@
 package com.newsolicitudes.newsolicitudes.services.solicitud;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -174,13 +173,13 @@ public class SolicitudServiceImpl implements SolicitudService {
             return;
         }
 
-        YearMonth mesActual = YearMonth.from(FechaUtils.fechaActual());
+        LocalDate primerDiaDelMes = FechaUtils.fechaActual().withDayOfMonth(1);
         LocalDate inicio = request.getFechaInicio();
         LocalDate fin = request.getFechaFin();
         if (inicio == null || fin == null
-                || !YearMonth.from(inicio).equals(mesActual) || !YearMonth.from(fin).equals(mesActual)) {
+                || inicio.isBefore(primerDiaDelMes) || fin.isBefore(primerDiaDelMes)) {
             throw new SolicitudException(
-                    "Para Honorarios, el permiso debe comenzar y terminar dentro del mes en curso.");
+                    "Para Honorarios, no se pueden solicitar permisos con fechas anteriores al mes en curso.");
         }
     }
 

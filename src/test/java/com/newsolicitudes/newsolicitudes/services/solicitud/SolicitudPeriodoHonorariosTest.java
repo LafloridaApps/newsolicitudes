@@ -22,7 +22,15 @@ import com.newsolicitudes.newsolicitudes.utlils.FechaUtils;
 
 class SolicitudPeriodoHonorariosTest {
     @ParameterizedTest
-    @CsvSource({"11, -1, 0, false", "18, 0, 1, false", "20, 0, 0, true", "1, -1, 0, true"})
+    @CsvSource({
+            "11, -1, -1, false",
+            "11, -1, 0, false",
+            "18, 0, 1, true",
+            "20, 1, 1, true",
+            "20, 1, 2, true",
+            "20, 0, 0, true",
+            "1, -1, 0, true"
+    })
     void compruebaAmbosExtremosDelRangoSegunElRegimen(
             int regimen, int desplazamientoInicio, int desplazamientoFin, boolean permiteContinuar) {
         var funcionarios = mock(FuncionarioService.class);
@@ -47,7 +55,7 @@ class SolicitudPeriodoHonorariosTest {
             assertTrue(error.getMessage().contains("Departamento consultado"));
             verify(departamentos).getDepartamentoById(7L);
         } else {
-            assertTrue(error.getMessage().contains("dentro del mes en curso"));
+            assertTrue(error.getMessage().contains("anteriores al mes en curso"));
             verifyNoInteractions(departamentos);
         }
     }
