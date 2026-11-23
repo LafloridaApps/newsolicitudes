@@ -4,11 +4,13 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.newsolicitudes.newsolicitudes.services.mail.APiMailService;
 
 @Service
+@ConditionalOnProperty(name = "app.notificaciones.reales", havingValue = "true")
 public class NotificacionServiceImpl implements NotificacionService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(NotificacionServiceImpl.class);
