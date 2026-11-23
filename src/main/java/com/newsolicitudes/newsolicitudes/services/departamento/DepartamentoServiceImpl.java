@@ -1,8 +1,10 @@
 package com.newsolicitudes.newsolicitudes.services.departamento;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
@@ -14,6 +16,7 @@ import com.newsolicitudes.newsolicitudes.dto.FuncionarioResponseApi;
 import com.newsolicitudes.newsolicitudes.dto.RecordDepartamentoRequest;
 import com.newsolicitudes.newsolicitudes.entities.Solicitud;
 import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
+import com.newsolicitudes.newsolicitudes.exceptions.SolicitudException;
 import com.newsolicitudes.newsolicitudes.repositories.SolicitudRepository;
 import com.newsolicitudes.newsolicitudes.repositories.SubroganciaRepository;
 import com.newsolicitudes.newsolicitudes.services.apiausencias.ApiAusenciasService;
@@ -52,28 +55,21 @@ public class DepartamentoServiceImpl implements DepartamentoService {
 
         DepartamentoResponse dptoActual = departamentoInicial;
 
-        // Verificar si el solicitante está subrogando actualmente a otro departamento.
-        // Si es así, el flujo debe comenzar desde el superior del departamento
-        // subrogado.
-        List<Subrogancia> subroganciasActivas = subroganciaRepository
-                .findBySubroganteAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(rutSolicitante,
-                        FechaUtils.fechaActual(),
-                        FechaUtils.fechaActual());
+        if (rutSolicitante != null && rutSolicitante > 0) {
+            LocalDate hoy = FechaUtils.fechaActual();
+            List<Subrogancia> subroganciasActivas = subroganciaRepository
+                    .findBySubroganteAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(rutSolicitante, hoy, hoy);
 
-        if (!subroganciasActivas.isEmpty()) {
-            Long idDeptoSubrogado = subroganciasActivas.get(0).getIdDepto();
-            DepartamentoResponse deptoSubrogado = getDepartamentoById(idDeptoSubrogado);
-            if (deptoSubrogado != null) {
-                dptoActual = getSuperior(deptoSubrogado);
-            }
-        } else {
-            // Si el solicitante es su propio jefe (titular), empezar por el superior.
-            if (rutSolicitante.equals(dptoActual.getRutJefe()) && dptoActual.getIdDeptoSuperior() != null) {
-                dptoActual = getSuperior(dptoActual);
+            if (!subroganciasActivas.isEmpty()) {
+                DepartamentoResponse deptoSubrogado = getDepartamentoById(subroganciasActivas.get(0).getIdDepto());
+                if (deptoSubrogado != null) {
+                    dptoActual = getSuperior(deptoSubrogado);
+                }
             }
         }
 
-        while (dptoActual != null) {
+        Set<Long> departamentosVisitados = new HashSet<>();
+        while (dptoActual != null && departamentosVisitados.add(dptoActual.getId())) {
             DepartamentoResponse resultado = procesarDepartamento(dptoActual, rutSolicitante, fechaInicio, fechaFin);
             if (resultado != null) {
                 return resultado;
@@ -82,15 +78,13 @@ public class DepartamentoServiceImpl implements DepartamentoService {
             dptoActual = getSuperior(dptoActual);
         }
 
-        logger.warn(
-                "No se pudo determinar un departamento de destino. Se retorna el departamento inicial como fallback.");
-        return departamentoInicial;
+        throw new SolicitudException("No se encontró una jefatura disponible en la jerarquía para derivar la solicitud.");
     }
 
     private DepartamentoResponse procesarDepartamento(DepartamentoResponse dptoActual, Integer rutSolicitante,
             LocalDate fechaInicio, LocalDate fechaFin) {
         Integer rutJefe = dptoActual.getRutJefe();
-        if (rutJefe == null) {
+        if (rutJefe == null || rutJefe <= 0 || rutJefe.equals(rutSolicitante)) {
             return null;
         }
 

@@ -15,6 +15,7 @@ import com.newsolicitudes.newsolicitudes.entities.Solicitud;
 import com.newsolicitudes.newsolicitudes.entities.SolicitudAnulacion;
 import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
 import com.newsolicitudes.newsolicitudes.exceptions.DerivacionExceptions;
+import com.newsolicitudes.newsolicitudes.exceptions.SolicitudException;
 import com.newsolicitudes.newsolicitudes.exceptions.DerivacionProcesoException;
 import com.newsolicitudes.newsolicitudes.exceptions.NotificacionException;
 import com.newsolicitudes.newsolicitudes.mappers.SolicitudMapper;
@@ -134,7 +135,7 @@ public class DerivacionServiceImpl implements DerivacionService {
                     || DepartamentoUtils.getNivelDepartamento(departamentoSiguiente) == NivelDepartamento.SECCION
                     || DepartamentoUtils.getNivelDepartamento(departamentoSiguiente) == NivelDepartamento.OFICINA) {
 
-                visacionService.visarSolicitud(solicitud, departamentoActual.getRutJefeSuperior());
+                visacionService.visarSolicitud(solicitud, departamentoSiguiente.getRutJefe());
             }
             derivacionAnterior.setEstadoDerivacion(estadoAnterior);
             derivacionRepository.save(derivacionAnterior);
@@ -143,6 +144,8 @@ public class DerivacionServiceImpl implements DerivacionService {
             Derivacion nuevaDerivacion = crearNuevaDerivacion(solicitud, tipoSiguienteDerivacion, departamentoSiguiente.getId(),
                     EstadoDerivacion.PENDIENTE);
             enviarNotificacionNuevaDerivacion(nuevaDerivacion);
+        } catch (SolicitudException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("Error al crear la siguiente derivación para idDerivacionAnterior {}: {}", idDerivacionAnterior, e.getMessage(), e);
             throw new DerivacionProcesoException("Error al procesar la siguiente derivacion", e);
