@@ -6,6 +6,7 @@ import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode;
 
 @EnableSpringDataWebSupport(pageSerializationMode = PageSerializationMode.VIA_DTO)
+@org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication
 public class NewsolicitudesApplication {
 

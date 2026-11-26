@@ -1,0 +1,10 @@
+[Unit]
+Description=Reintentar el montaje QNAP de Feriados
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=30s
+Unit=feriados-storage-conectar.service
+
+[Install]
+WantedBy=timers.target

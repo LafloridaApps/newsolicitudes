@@ -1,14 +1,13 @@
 package com.newsolicitudes.newsolicitudes.controllers;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.core.io.UrlResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -23,6 +22,7 @@ import org.springframework.core.io.Resource;
 
 import com.newsolicitudes.newsolicitudes.config.DocProperties;
 import com.newsolicitudes.newsolicitudes.dto.TemplateDto;
+import com.newsolicitudes.newsolicitudes.services.storage.AlmacenamientoDocumentos;
 import com.newsolicitudes.newsolicitudes.services.templates.TemplateService;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,9 +35,12 @@ public class DocController {
 
     private final DocProperties docProperties;
 
-    public DocController(TemplateService templateService, DocProperties docProperties) {
+    private final AlmacenamientoDocumentos almacenamiento;
+
+    public DocController(TemplateService templateService, DocProperties docProperties, AlmacenamientoDocumentos almacenamiento) {
         this.templateService = templateService;
         this.docProperties = docProperties;
+        this.almacenamiento = almacenamiento;
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -66,11 +69,16 @@ public class DocController {
     }
 
     @GetMapping("/download/{filename:.+}")
-    public ResponseEntity<Resource> getFile(@PathVariable String filename) throws MalformedURLException {
-        Path filePath = Paths.get(docProperties.getTemplatesPath()).resolve(filename);
-        Resource resource = new UrlResource(filePath.toUri());
-
-        if (!resource.exists() || !resource.isReadable()) {
+    public ResponseEntity<Resource> getFile(@PathVariable String filename) {
+        Path directorio = Paths.get(docProperties.getTemplatesPath()).toAbsolutePath().normalize();
+        Path filePath = directorio.resolve(filename).normalize();
+        if (!directorio.equals(filePath.getParent())) {
+            return ResponseEntity.notFound().build();
+        }
+        Resource resource;
+        try {
+            resource = new ByteArrayResource(almacenamiento.leerBytes(filePath));
+        } catch (IOException e) {
             return ResponseEntity.notFound().build();
         }
 

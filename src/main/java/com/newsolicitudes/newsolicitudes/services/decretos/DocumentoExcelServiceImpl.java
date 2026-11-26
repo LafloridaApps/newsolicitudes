@@ -3,6 +3,8 @@ package com.newsolicitudes.newsolicitudes.services.decretos;
 import com.newsolicitudes.newsolicitudes.config.DocProperties;
 import com.newsolicitudes.newsolicitudes.dto.AprobacionList;
 import com.newsolicitudes.newsolicitudes.exceptions.DocumentException;
+import com.newsolicitudes.newsolicitudes.services.storage.AlmacenamientoDocumentos;
+import org.springframework.web.server.ResponseStatusException;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -10,9 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.io.FileOutputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
@@ -29,8 +28,11 @@ public class DocumentoExcelServiceImpl implements DocumentoExcelService {
 
     private final DocProperties docProperties;
 
-    public DocumentoExcelServiceImpl(DocProperties docProperties) {
+    private final AlmacenamientoDocumentos almacenamiento;
+
+    public DocumentoExcelServiceImpl(DocProperties docProperties, AlmacenamientoDocumentos almacenamiento) {
         this.docProperties = docProperties;
+        this.almacenamiento = almacenamiento;
     }
 
     @Override
@@ -41,35 +43,24 @@ public class DocumentoExcelServiceImpl implements DocumentoExcelService {
         }
 
         Long nroDecreto = aprobaciones.get(0).getNroDecreto();
-        String rutaDestino = docProperties.getVolumePath() + nroDecreto + "/solicitudes.xlsx";
-
-        crearDirectorio(rutaDestino);
+        Path rutaDestino = Paths.get(docProperties.getVolumePath()).resolve(nroDecreto.toString())
+                .resolve("solicitudes.xlsx");
         generarWorkbook(aprobaciones, rutaDestino);
 
         logger.info("[generarExcel] Excel generado exitosamente en: {}", rutaDestino);
-        return rutaDestino;
+        return rutaDestino.toString();
     }
 
-    private void crearDirectorio(String rutaDestino) {
-        Path directorio = Paths.get(rutaDestino).getParent();
-        try {
-            Files.createDirectories(directorio);
-            logger.info("[generarExcel] Directorio creado: {}", directorio);
-        } catch (Exception e) {
-            throw new DocumentException("No se puede crear el directorio: " + directorio, e);
-        }
-    }
-
-    private void generarWorkbook(List<AprobacionList> aprobaciones, String rutaDestino) {
+    private void generarWorkbook(List<AprobacionList> aprobaciones, Path rutaDestino) {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Solicitudes");
             escribirHeader(sheet, workbook);
             escribirFilas(sheet, aprobaciones);
             autoajustarColumnas(sheet);
 
-            try (OutputStream out = new FileOutputStream(rutaDestino)) {
-                workbook.write(out);
-            }
+            almacenamiento.guardar(rutaDestino, workbook::write);
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             throw new DocumentException("Error al generar Excel: " + e.getMessage(), e);
         }

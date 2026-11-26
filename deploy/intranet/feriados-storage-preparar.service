@@ -1,0 +1,11 @@
+[Unit]
+Description=Preparar almacenamiento de contingencia de Feriados
+Before=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/feriados-montaje preparar
+RemainAfterExit=yes
+
+[Install]
+WantedBy=docker.service

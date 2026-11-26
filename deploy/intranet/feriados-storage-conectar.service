@@ -1,0 +1,10 @@
+[Unit]
+Description=Conectar almacenamiento QNAP de Feriados
+Requires=feriados-storage-preparar.service
+After=feriados-storage-preparar.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/feriados-montaje conectar
+TimeoutStartSec=35s
