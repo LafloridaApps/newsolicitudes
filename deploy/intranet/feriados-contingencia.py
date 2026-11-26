@@ -106,7 +106,7 @@ def config_for(original, service):
     new["HostConfig"] = copy.deepcopy(original["HostConfig"])
     mounts = new["HostConfig"]
     binds = mounts.get("Binds") or []
-    mounts["Binds"] = [item for item in binds if item.split(":")[1] != str(ROOT)]
+    mounts["Binds"] = [item for item in binds if Path(item.split(":")[1]) != ROOT]
     mounts["Binds"].extend([
         "/srv/feriados-storage:/home/desarrollo/Documentos:rslave",
         f"{QUEUE}:/var/lib/feriados/cola:rw",
