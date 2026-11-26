@@ -1,16 +1,19 @@
 package com.newsolicitudes.newsolicitudes.services.subrogancia;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import com.newsolicitudes.newsolicitudes.services.ceropapel.SubroganciaCeroPapelEvent;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonSubrogado;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaRequest;
 import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
 import com.newsolicitudes.newsolicitudes.exceptions.SubroganciaException;
 import com.newsolicitudes.newsolicitudes.repositories.SubroganciaRepository;
+import com.newsolicitudes.newsolicitudes.utlils.FechaUtils;
 import com.newsolicitudes.newsolicitudes.utlils.RepositoryUtils;
 
 @Service
@@ -61,6 +64,13 @@ public class SubroganciaServiceImpl implements SubroganciaService {
 
                 return subroganciaRepository.existeSubrogancia(rut, fechaInicio, fechaFin, idDepto).isPresent();
 
+        }
+
+        @Override
+        @Transactional(readOnly = true)
+        public List<BuzonSubrogado> buscarBuzonesActivos(Integer rut) {
+                LocalDate hoy = FechaUtils.fechaActual();
+                return subroganciaRepository.buscarBuzonesActivos(rut, hoy);
         }
 
         @Override

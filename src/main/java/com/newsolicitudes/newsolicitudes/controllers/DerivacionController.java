@@ -51,9 +51,9 @@ public class DerivacionController {
     @GetMapping("/departamento/{idDepto}/page/{pageNumber}")
     public ResponseEntity<Object> getDerivacionesByDeptoId(@RequestParam Integer rut, @PathVariable Long idDepto,
             @PathVariable int pageNumber, @RequestParam(required = false) Boolean noLeidas,
-            @RequestParam(required = false) Integer anio) {
+            @RequestParam(required = false) Integer anio, @RequestParam(required = false) Boolean subrogado) {
         PageSolicitudesResponse solicitudes = derivacionService.getDerivacionesByDeptoId(rut, idDepto, pageNumber,
-                noLeidas, anio);
+                noLeidas, anio, subrogado);
         return ResponseEntity.ok(solicitudes);
     }
 

@@ -1,5 +1,8 @@
 package com.newsolicitudes.newsolicitudes.controllers;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonDepartamento;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +49,14 @@ public class DepartamentoController {
         return Map.of("permitido", permisos.puedeAdministrar(request));
     }
 
+    @GetMapping("/jefaturas")
+    public List<BuzonDepartamento> buscarJefaturas(@RequestParam Integer rut) {
+        if (rut <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RUT inválido.");
+        }
+        return departamentoService.buscarJefaturas(rut);
+    }
+
     @GetMapping("/list")
     public ResponseEntity<Object> getDepartamentos() {
 
@@ -82,7 +93,7 @@ public class DepartamentoController {
     public ResponseEntity<Object> updateCodigoExternoDepartamento(@PathVariable Long idDepto,
             @RequestParam String codEx, jakarta.servlet.http.HttpServletRequest request) {
         permisos.exigirAdministrador(request);
-        if (idDepto == null || idDepto <= 0 || codEx == null || !codEx.matches("[0-9]{1,10}")) {
+        if (idDepto == null || idDepto <= 0 || codEx == null || !codEx.matches("\\d{1,10}")) {
             return ResponseEntity.badRequest().body(Map.of(MESSAGE, "Indique un departamento y un código externo numérico de hasta 10 dígitos."));
         }
 

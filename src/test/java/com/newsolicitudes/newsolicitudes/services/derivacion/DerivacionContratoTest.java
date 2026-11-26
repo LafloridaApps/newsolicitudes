@@ -7,11 +7,16 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion.EstadoDerivacion;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion.TipoDerivacion;
+import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
 import com.newsolicitudes.newsolicitudes.exceptions.DerivacionExceptions;
 import com.newsolicitudes.newsolicitudes.exceptions.SolicitudException;
 import com.newsolicitudes.newsolicitudes.repositories.DerivacionRepository;
@@ -20,6 +25,42 @@ import com.newsolicitudes.newsolicitudes.services.departamento.DepartamentoServi
 import com.newsolicitudes.newsolicitudes.services.visacion.VisacionService;
 
 class DerivacionContratoTest {
+    @Test
+    void separaElBuzonPropioYElSubrogadoConservandoElListadoAnterior() {
+        var subrogancias = mock(SubroganciaRepository.class);
+        var derivaciones = mock(DerivacionRepository.class);
+        var servicio = new DerivacionServiceImpl(derivaciones, null, null, subrogancias,
+                null, null, null, null, null, null, null);
+        var hoy = LocalDate.of(2026, 11, 26);
+        var subrogancia = new Subrogancia(15700766, hoy, hoy, 10397956, 8L);
+        when(subrogancias.findBySubroganteAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(
+                eq(15700766), any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(subrogancia));
+        when(derivaciones.findByIdDeptoIn(anyList(), eq(2026), eq(PageRequest.of(0, 10))))
+                .thenReturn(Page.empty());
+
+        servicio.getDerivacionesByDeptoId(15700766, 86L, 0, false, 2026, false);
+        servicio.getDerivacionesByDeptoId(15700766, 8L, 0, false, 2026, true);
+        servicio.getDerivacionesByDeptoId(15700766, 86L, 0, false, 2026, null);
+
+        verify(derivaciones).findByIdDeptoIn(List.of(86L), 2026, PageRequest.of(0, 10));
+        verify(derivaciones).findByIdDeptoIn(List.of(8L), 2026, PageRequest.of(0, 10));
+        verify(derivaciones).findByIdDeptoIn(List.of(86L, 8L), 2026, PageRequest.of(0, 10));
+    }
+
+    @Test
+    void rechazaAbrirUnBuzonSubrogadoCuandoNoHayUnaAsignacionVigente() {
+        var subrogancias = mock(SubroganciaRepository.class);
+        var derivaciones = mock(DerivacionRepository.class);
+        var servicio = new DerivacionServiceImpl(derivaciones, null, null, subrogancias,
+                null, null, null, null, null, null, null);
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> servicio.getDerivacionesByDeptoId(15700766, 8L, 0, false, 2026, true));
+
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
+        verifyNoInteractions(derivaciones);
+    }
+
     @Test
     void subdireccionYDireccionSonFirmantesSinConsultarContrato() {
         var subrogancias = mock(SubroganciaRepository.class, withSettings().mockMaker("mock-maker-proxy"));

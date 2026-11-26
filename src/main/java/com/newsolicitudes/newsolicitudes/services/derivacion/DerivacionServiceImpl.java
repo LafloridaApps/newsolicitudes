@@ -37,7 +37,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -154,13 +156,19 @@ public class DerivacionServiceImpl implements DerivacionService {
 
     // Obtiene una página de solicitudes basadas en las derivaciones de un departamento.
     @Override
-    public PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year) {
+    public PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year, Boolean subrogado) {
+        List<Subrogancia> subroganciasActivas = getSubroganciasActivasParaRut(rut);
+        if (Boolean.TRUE.equals(subrogado)
+                && subroganciasActivas.stream().noneMatch(s -> idDepto.equals(s.getIdDepto()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La subrogancia de este buzón no está vigente.");
+        }
+
         try {
-            // 1. Obtener subrogancias activas para el RUT del usuario.
-            List<Subrogancia> subroganciasActivas = getSubroganciasActivasParaRut(rut);
 
             // 2. Determinar qué departamentos consultar (el propio y los subrogados).
-            List<Long> deptoIds = getDeptoIdsIncluyendoSubrogancias(idDepto, subroganciasActivas);
+            List<Long> deptoIds = subrogado == null
+                    ? getDeptoIdsIncluyendoSubrogancias(idDepto, subroganciasActivas)
+                    : List.of(idDepto);
 
             // 3. Obtener los datos paginados del repositorio.
             Pageable pageable = PageRequest.of(pageNumber, 10);

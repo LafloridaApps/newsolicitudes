@@ -1,5 +1,7 @@
 package com.newsolicitudes.newsolicitudes.services.departamento;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonDepartamento;
+
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -171,6 +173,11 @@ public class DepartamentoServiceImpl implements DepartamentoService {
     @Override
     public List<DepartamentoList> getDepartamentos() {
         return apiDepartamentoService.getDepartamentosList();
+    }
+
+    @Override
+    public List<BuzonDepartamento> buscarJefaturas(Integer rut) {
+        return apiDepartamentoService.buscarJefaturas(rut);
     }
 
     @Override
