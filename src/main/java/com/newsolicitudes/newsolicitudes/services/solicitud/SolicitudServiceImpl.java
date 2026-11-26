@@ -128,6 +128,7 @@ public class SolicitudServiceImpl implements SolicitudService {
             }
             validarFechasHonorarios(request, funcionario);
             DepartamentoResponse departamentoActual = departamentoService.getDepartamentoById(funcionario.getCodDepto());
+            validarSubroganciaObligatoria(request, departamentoActual);
 
             if (buscarSolicitudesPendientesAprobacion(request.getTipoSolicitud(), request.getRut())) {
                 throw new SolicitudException(
@@ -148,7 +149,7 @@ public class SolicitudServiceImpl implements SolicitudService {
                     ruta.departamentoDestino().getId(),
                     EstadoDerivacion.PENDIENTE);
 
-            String mensajeSubrogancia = procesarSubroganciaSiCorresponde(request);
+            String mensajeSubrogancia = procesarSubroganciaSiCorresponde(request, funcionario.getCodDepto());
 
             // 5. Enviar notificación de la nueva solicitud.
             solicitudNotificador.enviarNotificacionNuevaSolicitud(solicitud, ruta.departamentoDestino(), funcionario, departamentoActual.getNombre());
@@ -183,8 +184,23 @@ public class SolicitudServiceImpl implements SolicitudService {
         }
     }
 
+    private void validarSubroganciaObligatoria(SolicitudRequest request, DepartamentoResponse departamento) {
+        if (!request.getRut().equals(departamento.getRutJefe())
+                || DepartamentoUtils.tipoPorNivel(DepartamentoUtils.getNivelDepartamento(departamento)) != TipoDerivacion.FIRMA) {
+            return;
+        }
+
+        SubroganciaRequest subrogancia = request.getSubrogancia();
+        if (subrogancia == null || subrogancia.getRutSubrogante() == null
+                || subrogancia.getRutSubrogante() <= 0
+                || request.getRut().equals(subrogancia.getRutSubrogante())
+                || !request.getRut().equals(subrogancia.getRutJefe())) {
+            throw new SolicitudException("Debe designar un subrogante válido para ingresar la solicitud.");
+        }
+    }
+
     // Procesa la creación de la subrogancia si el request la incluye y no existe previamente en el período.
-    private String procesarSubroganciaSiCorresponde(SolicitudRequest request) {
+    private String procesarSubroganciaSiCorresponde(SolicitudRequest request, Long idDepto) {
         if (request.getSubrogancia() == null) {
             return null;
         }
@@ -192,7 +208,6 @@ public class SolicitudServiceImpl implements SolicitudService {
         Integer rutJefe = request.getSubrogancia().getRutJefe() != null
                 ? request.getSubrogancia().getRutJefe()
                 : request.getRut();
-        Long idDepto = request.getDepto();
         LocalDate fechaInicio = request.getFechaInicio();
         LocalDate fechaFin = request.getFechaFin();
 
