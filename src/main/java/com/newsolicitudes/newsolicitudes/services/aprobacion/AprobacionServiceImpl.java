@@ -87,6 +87,9 @@ public class AprobacionServiceImpl implements AprobacionService {
     public void aprobarSolicitud(AprobacionRequest request) {
 
         Derivacion derivacion = getDerivacionById(request.getIdDerivacion());
+        if (derivacion.getEstadoDerivacion() == EstadoDerivacion.ANULADA) {
+            throw new AprobacionException("La derivación ya no admite aprobación.");
+        }
         Solicitud solicitud = derivacion.getSolicitud();
         logger.info("Solicitud recuperada: id={}, fechaInicio={}, fechaTermino={}",
             solicitud.getId(), solicitud.getFechaInicio(), solicitud.getFechaTermino());
@@ -227,7 +230,7 @@ public class AprobacionServiceImpl implements AprobacionService {
     }
 
     private Derivacion getDerivacionById(Long id) {
-        return RepositoryUtils.findOrThrow(derivacionRepository.findById(id),
+        return RepositoryUtils.findOrThrow(derivacionRepository.bloquearPorId(id),
                 String.format("No existe la derivación %d", id));
     }
 

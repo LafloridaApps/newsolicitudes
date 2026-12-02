@@ -1,7 +1,10 @@
 package com.newsolicitudes.newsolicitudes.services.entrada;
 
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.newsolicitudes.newsolicitudes.dto.EntradaRequest;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion;
@@ -24,16 +27,20 @@ public class EntradaServiceImpl implements EntradaService {
     }
 
     @Override
+    @Transactional
     public void createEntrada(EntradaRequest request) {
 
         Derivacion derivacion = getDerivacionById(request.getIdDerivacion());
 
+        if (derivacion.getEstadoDerivacion() == Derivacion.EstadoDerivacion.ANULADA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La derivación ya no admite recepción.");
+        }
         entradaRepository.save(new EntradaDerivacion(derivacion, FechaUtils.fechaActual(), request.getRutFuncionario()));
 
     }
 
     private Derivacion getDerivacionById(Long id) {
-        return RepositoryUtils.findOrThrow(derivacionRepository.findById(id),
+        return RepositoryUtils.findOrThrow(derivacionRepository.bloquearPorId(id),
                 String.format("Derivacion %d no existe", id));
 
     }

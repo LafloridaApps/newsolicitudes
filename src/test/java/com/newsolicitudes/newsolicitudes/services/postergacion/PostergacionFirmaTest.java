@@ -54,7 +54,7 @@ class PostergacionFirmaTest {
         var entrada = new EntradaDerivacion();
         entrada.setRut(200);
         derivacion.setEntrada(entrada);
-        when(derivaciones.findById(2L)).thenReturn(java.util.Optional.of(derivacion));
+        when(derivaciones.bloquearPorId(2L)).thenReturn(java.util.Optional.of(derivacion));
         when(firma.firmarPdf(pdf)).thenReturn("https://firma.example/postergada.pdf");
         when(funcionarios.getFuncionarioByRut(100)).thenReturn(new FuncionarioResponseApi());
         var request = new AprobacionRequest();

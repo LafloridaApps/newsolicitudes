@@ -311,7 +311,8 @@ public class DerivacionServiceImpl implements DerivacionService {
     }
 
     // Determina si la derivación es de tipo VISACION o FIRMA, considerando la jerarquía y subrogancias.
-    private TipoDerivacion determinaTipoDerivacionFinal(DepartamentoResponse deptoDestino, LocalDate fechaChequeo) {
+    @Override
+    public TipoDerivacion determinaTipoDerivacionFinal(DepartamentoResponse deptoDestino, LocalDate fechaChequeo) {
         logger.debug("Determinando tipo de derivacion final para deptoDestino: {} (RutJefe: {}), fechaChequeo: {}",
                 deptoDestino.getNombre(), deptoDestino.getRutJefe(), fechaChequeo);
 
@@ -379,7 +380,7 @@ public class DerivacionServiceImpl implements DerivacionService {
 
     // Busca una derivación por ID o lanza una excepción si no se encuentra.
     private Derivacion getDerivacionBydId(Long id) {
-        return RepositoryUtils.findOrThrow(derivacionRepository.findById(id),
+        return RepositoryUtils.findOrThrow(derivacionRepository.bloquearPorId(id),
                 String.format("No Existe la derivacion %d", id));
     }
 

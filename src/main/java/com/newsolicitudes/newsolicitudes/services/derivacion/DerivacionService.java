@@ -1,5 +1,8 @@
 package com.newsolicitudes.newsolicitudes.services.derivacion;
 
+import java.time.LocalDate;
+
+import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
 import com.newsolicitudes.newsolicitudes.dto.PageSolicitudesResponse;
 import com.newsolicitudes.newsolicitudes.entities.Solicitud;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion.EstadoDerivacion;
@@ -18,5 +21,7 @@ public interface DerivacionService {
 
     // Crea la siguiente derivación en la cadena, cuando un usuario visa o aprueba.
     void crearSiguienteDerivacion(Long idDerivacionAnterior, Integer rutUsuario);
+
+    TipoDerivacion determinaTipoDerivacionFinal(DepartamentoResponse destino, LocalDate fecha);
 
 }
