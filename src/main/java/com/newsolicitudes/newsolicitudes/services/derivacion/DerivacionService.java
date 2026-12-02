@@ -3,6 +3,8 @@ package com.newsolicitudes.newsolicitudes.services.derivacion;
 import java.time.LocalDate;
 
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
+import com.newsolicitudes.newsolicitudes.dto.FiltroBandeja;
+
 import com.newsolicitudes.newsolicitudes.dto.PageSolicitudesResponse;
 import com.newsolicitudes.newsolicitudes.entities.Solicitud;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion.EstadoDerivacion;
@@ -17,11 +19,13 @@ public interface DerivacionService {
             throws DerivacionExceptions;
 
     // Obtiene una página de solicitudes basadas en las derivaciones de un departamento.
-    PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year);
+    PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year, Boolean subrogado);
+
+    PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber,
+            Boolean noLeidas, Integer year, Boolean subrogado, FiltroBandeja filtro);
 
     // Crea la siguiente derivación en la cadena, cuando un usuario visa o aprueba.
     void crearSiguienteDerivacion(Long idDerivacionAnterior, Integer rutUsuario);
 
     TipoDerivacion determinaTipoDerivacionFinal(DepartamentoResponse destino, LocalDate fecha);
-
 }

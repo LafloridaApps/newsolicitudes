@@ -2,7 +2,7 @@
 
 El Visor permite reasignar una solicitud pendiente cuando el departamento receptor debe transferirla a un superior. El permiso `CAMBIAR DESTINO DERIVACION` se asigna desde Administración → Usuarios. Las escrituras de permisos requieren sesión de un usuario con `ADMINISTRACION` y la cabecera `X-Administrar-Usuarios: 1`.
 
-La API de departamentos ya publica `idDeptoSuperior` en el detalle. La API de solicitudes sigue esos vínculos desde el destino vigente y comprueba el destino elegido antes de iniciar la transacción.
+La API de departamentos ya publica `idDeptoSuperior` en el detalle. La API de solicitudes sigue esos vínculos desde el destino vigente y comprueba el destino elegido antes de iniciar la transacción. La cadena permite llegar hasta la Dirección. Administración y Alcaldía quedan fuera de los destinos permitidos.
 
 ## Contrato
 

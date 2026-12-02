@@ -3,6 +3,7 @@ package com.newsolicitudes.newsolicitudes.services.decretos;
 import com.newsolicitudes.newsolicitudes.config.DocProperties;
 import com.newsolicitudes.newsolicitudes.entities.Decreto;
 import com.newsolicitudes.newsolicitudes.repositories.DecretoRepository;
+import com.newsolicitudes.newsolicitudes.services.storage.AlmacenamientoDocumentos;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,12 +23,16 @@ public class MigracionDocumentosService {
     private final DecretoRepository decretoRepository;
     private final DocProperties docProperties;
 
-    public MigracionDocumentosService(DecretoRepository decretoRepository, DocProperties docProperties) {
+    private final AlmacenamientoDocumentos almacenamiento;
+
+    public MigracionDocumentosService(DecretoRepository decretoRepository, DocProperties docProperties,
+            AlmacenamientoDocumentos almacenamiento) {
         this.decretoRepository = decretoRepository;
         this.docProperties = docProperties;
+        this.almacenamiento = almacenamiento;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public int migrarDocumentos() {
         java.util.List<Decreto> decretos = decretoRepository.findAll();
         int migrados = 0;
@@ -64,15 +69,10 @@ public class MigracionDocumentosService {
         return true;
     }
 
-    private String guardarArchivo(Long idDecreto, byte[] contenido) throws IOException {
-        String rutaBase = docProperties.getVolumePath();
-        Path directorio = Paths.get(rutaBase + idDecreto);
-        Files.createDirectories(directorio);
-
-        String nombreArchivo = "solicitudes.docx";
-        Path archivo = directorio.resolve(nombreArchivo);
-        Files.write(archivo, contenido);
-
+    private String guardarArchivo(Long idDecreto, byte[] contenido) throws Exception {
+        Path archivo = Paths.get(docProperties.getVolumePath()).resolve(idDecreto.toString())
+                .resolve("solicitudes.docx");
+        almacenamiento.guardar(archivo, salida -> salida.write(contenido));
         return archivo.toString();
     }
 }

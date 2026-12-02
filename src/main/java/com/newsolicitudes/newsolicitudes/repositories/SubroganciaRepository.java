@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonSubrogado;
 import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
 
 public interface SubroganciaRepository extends JpaRepository<Subrogancia, Long>, JpaSpecificationExecutor<Subrogancia> {
@@ -27,6 +28,15 @@ public interface SubroganciaRepository extends JpaRepository<Subrogancia, Long>,
         List<Subrogancia> findByIdDepto(Long idDepto);
 
         List<Subrogancia> findBySubrogante(Integer subrogante);
+
+        @Query("""
+                        select new com.newsolicitudes.newsolicitudes.dto.BuzonSubrogado(s.idDepto, max(s.fechaFin))
+                        from Subrogancia s
+                        where s.subrogante = :rut and s.fechaInicio <= :hoy and s.fechaFin >= :hoy
+                        group by s.idDepto
+                        order by s.idDepto
+                        """)
+        List<BuzonSubrogado> buscarBuzonesActivos(@Param("rut") Integer rut, @Param("hoy") LocalDate hoy);
 
         List<Subrogancia> findBySubroganteAndFechaInicio(Integer subrogante, LocalDate fechaInicio);
 

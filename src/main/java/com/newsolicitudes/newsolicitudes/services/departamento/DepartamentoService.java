@@ -1,5 +1,7 @@
 package com.newsolicitudes.newsolicitudes.services.departamento;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonDepartamento;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -15,6 +17,8 @@ public interface DepartamentoService {
     DepartamentoResponse getDepartamentoById(Long id);
 
     List<DepartamentoList> getDepartamentos();
+
+    List<BuzonDepartamento> buscarJefaturas(Integer rut);
 
     void updateJefeDepartamento(Long idDepto, Integer rutJefe);
 

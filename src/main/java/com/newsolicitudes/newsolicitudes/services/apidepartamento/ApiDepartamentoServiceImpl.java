@@ -1,5 +1,9 @@
 package com.newsolicitudes.newsolicitudes.services.apidepartamento;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonDepartamento;
+import org.springframework.web.reactive.function.client.WebClientException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -7,9 +11,11 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.newsolicitudes.newsolicitudes.config.ApiProperties;
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
@@ -105,10 +111,31 @@ public class ApiDepartamentoServiceImpl implements ApiDepartamentoService {
                 return webClient.get()
                                 .uri(uriBuilder -> uriBuilder.path("/api/departamentos/list").build())
                                 .retrieve()
-                                .onStatus(HttpStatusCode::is4xxClientError, response -> Mono.empty())
                                 .bodyToMono(new ParameterizedTypeReference<List<DepartamentoList>>() {
                                 })
-                                .onErrorResume(e -> Mono.empty())
+                                .onErrorMap(error -> new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                                                "No se pudo consultar el servicio de departamentos.", error))
+                                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                                                "El servicio de departamentos devolvió una respuesta vacía.")))
+                                .block();
+        }
+
+        @Override
+        public List<BuzonDepartamento> buscarJefaturas(Integer rut) {
+                return webClient.get()
+                                .uri(uri -> uri.path("/api/departamentos/jefaturas").queryParam("rut", rut).build())
+                                .retrieve()
+                                .bodyToMono(new ParameterizedTypeReference<List<BuzonDepartamento>>() {})
+                                .onErrorMap(error -> error instanceof WebClientResponseException response
+                                                && (response.getStatusCode().value() == 404
+                                                                || response.getStatusCode().value() == 405),
+                                                error -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                                                                "Consulta de jefaturas no disponible."))
+                                .onErrorMap(WebClientException.class,
+                                                error -> new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                                                                "No se pudo consultar el servicio de departamentos.", error))
+                                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                                                "El servicio de departamentos devolvió una respuesta vacía.")))
                                 .block();
         }
 

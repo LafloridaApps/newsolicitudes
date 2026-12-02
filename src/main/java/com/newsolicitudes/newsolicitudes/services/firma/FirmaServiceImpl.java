@@ -2,9 +2,10 @@ package com.newsolicitudes.newsolicitudes.services.firma;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import com.newsolicitudes.newsolicitudes.config.ApiProperties;
 import com.newsolicitudes.newsolicitudes.dto.PdfDto;
@@ -13,15 +14,15 @@ import com.newsolicitudes.newsolicitudes.exceptions.DocumentException;
 @Service
 public class FirmaServiceImpl implements FirmaService {
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
 
     private final ApiProperties apiProperties;
 
     private static final Logger logger = LoggerFactory.getLogger(FirmaServiceImpl.class);
 
 
-    public FirmaServiceImpl(RestTemplate restTemplate, ApiProperties apiProperties) {
-        this.restTemplate = restTemplate;
+    public FirmaServiceImpl(RestClient restClient, ApiProperties apiProperties) {
+        this.restClient = restClient;
         this.apiProperties = apiProperties;
     }
 
@@ -35,7 +36,13 @@ public class FirmaServiceImpl implements FirmaService {
 
         try {
 
-            ResponseEntity<String> response = restTemplate.postForEntity(apiUrl, pdfDto, String.class);
+            ResponseEntity<String> response = restClient.post()
+                    .uri(apiUrl)
+                    .accept(MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON,
+                            MediaType.valueOf("application/*+json"), MediaType.ALL)
+                    .body(pdfDto)
+                    .retrieve()
+                    .toEntity(String.class);
 
             if (response.getStatusCode().is2xxSuccessful()) {
                 String responseString = response.getBody();

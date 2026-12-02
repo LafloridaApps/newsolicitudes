@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
+import com.newsolicitudes.newsolicitudes.dto.NivelDepartamento;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion;
 import com.newsolicitudes.newsolicitudes.entities.EntradaDerivacion;
 import com.newsolicitudes.newsolicitudes.entities.Solicitud;
@@ -82,10 +85,10 @@ class CambioDestinoDerivacionTest {
                 new EntradaDerivacion(anterior, FechaUtils.fechaActual(), 101)).getId();
 
         var departamentos = mock(ApiDepartamentoService.class);
-        DepartamentoResponse subdireccion = departamento(20L, 30L);
-        when(departamentos.obtenerDepartamento(10L)).thenReturn(departamento(10L, 20L));
+        DepartamentoResponse subdireccion = departamento(20L, 30L, NivelDepartamento.SUBDIRECCION);
+        when(departamentos.obtenerDepartamento(10L)).thenReturn(departamento(10L, 20L, NivelDepartamento.DEPARTAMENTO));
         when(departamentos.obtenerDepartamento(20L)).thenReturn(subdireccion);
-        when(departamentos.obtenerDepartamento(30L)).thenReturn(departamento(30L, null));
+        when(departamentos.obtenerDepartamento(30L)).thenReturn(departamento(30L, 40L, NivelDepartamento.DIRECCION));
         var flujo = mock(DerivacionService.class);
         when(flujo.determinaTipoDerivacionFinal(eq(subdireccion), any())).thenReturn(Derivacion.TipoDerivacion.FIRMA);
         var servicio = new CambioDestinoDerivacionService(derivaciones, entradas, cambios,
@@ -95,6 +98,9 @@ class CambioDestinoDerivacionTest {
         assertEquals(List.of(20L, 30L), opciones.destinos().stream().map(d -> d.id()).toList());
         assertEquals(idRecepcion, opciones.recepcionId());
         rechazar(servicio, solicitud.getId(), anterior.getId(), 40L, idRecepcion, 422);
+        rechazar(servicio, solicitud.getId(), anterior.getId(), 50L, idRecepcion, 422);
+        verify(departamentos, never()).obtenerDepartamento(40L);
+        verify(departamentos, never()).obtenerDepartamento(50L);
         rechazar(servicio, solicitud.getId(), anterior.getId(), 20L, null, 409);
         assertEquals(idRecepcion, servicio.opciones(solicitud.getId()).recepcionId());
 
@@ -102,6 +108,7 @@ class CambioDestinoDerivacionTest {
                 new CambioDestinoDerivacionService.Peticion(anterior.getId(), 20L, idRecepcion), "555");
 
         var resultado = servicio.opciones(solicitud.getId());
+        assertEquals(List.of(30L), resultado.destinos().stream().map(d -> d.id()).toList());
         var nueva = derivaciones.findById(resultado.derivacionId()).orElseThrow();
         assertEquals(20L, nueva.getIdDepto());
         assertEquals(Derivacion.TipoDerivacion.FIRMA, nueva.getTipo());
@@ -124,11 +131,12 @@ class CambioDestinoDerivacionTest {
         assertEquals(estado, fallo.getStatusCode().value());
     }
 
-    private static DepartamentoResponse departamento(Long id, Long superior) {
+    private static DepartamentoResponse departamento(Long id, Long superior, NivelDepartamento nivel) {
         var departamento = new DepartamentoResponse();
         departamento.setId(id);
         departamento.setNombre("Departamento " + id);
         departamento.setIdDeptoSuperior(superior);
+        departamento.setNivelDepartamento(nivel.name());
         return departamento;
     }
 }

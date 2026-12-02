@@ -24,6 +24,7 @@ public class TemplateServiceImpl implements TemplateService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = IOException.class)
     public void upLoadTemplate(MultipartFile file, String nombrePlantilla) throws IOException {
 
         String nombreGuardaddo = archivoService.guardarArchivo(file);

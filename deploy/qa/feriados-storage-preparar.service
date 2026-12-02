@@ -1,0 +1,11 @@
+[Unit]
+Description=Preparar almacenamiento de contingencia de Feriados
+Before=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/qa-replica/feriados-storage-config/feriados-qnap-montaje.sh preparar
+RemainAfterExit=yes
+
+[Install]
+WantedBy=docker.service

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 
 import jakarta.persistence.LockModeType;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,6 +56,24 @@ public interface DerivacionRepository extends JpaRepository<Derivacion, Long> {
 
     @Query("SELECT d FROM Derivacion d WHERE d.idDepto IN :idDeptos AND NOT EXISTS (SELECT c.id FROM CambioDestinoDerivacion c WHERE c.anterior.id = d.id) AND (:year IS NULL OR YEAR(d.solicitud.fechaSolicitud) = :year) ORDER BY d.solicitud.id DESC")
     Page<Derivacion> findByIdDeptoIn(@Param("idDeptos") List<Long> idDeptos, @Param("year") Integer year, Pageable pageable);
+
+    @Query("""
+            SELECT d FROM Derivacion d JOIN d.solicitud s
+            WHERE d.idDepto IN :idDeptos
+                AND NOT EXISTS (SELECT c.id FROM CambioDestinoDerivacion c WHERE c.anterior.id = d.id)
+                AND (:noLeidas = false OR NOT EXISTS (
+                    SELECT e.id FROM EntradaDerivacion e WHERE e.derivacion.id = d.id))
+                AND (:inicioAnio IS NULL OR s.fechaSolicitud >= :inicioAnio)
+                AND (:finAnio IS NULL OR s.fechaSolicitud < :finAnio)
+                AND (:fechaInicio IS NULL OR s.fechaInicio >= :fechaInicio)
+                AND (:fechaTermino IS NULL OR s.fechaTermino <= :fechaTermino)
+                AND (:filtrarRut = false OR s.rut IN :ruts)
+            ORDER BY s.id DESC, d.id DESC
+            """)
+    Page<Derivacion> filtrarBandeja(@Param("idDeptos") List<Long> idDeptos, @Param("noLeidas") boolean noLeidas,
+            @Param("inicioAnio") LocalDate inicioAnio, @Param("finAnio") LocalDate finAnio,
+            @Param("fechaInicio") LocalDate fechaInicio, @Param("fechaTermino") LocalDate fechaTermino,
+            @Param("filtrarRut") boolean filtrarRut, @Param("ruts") List<Integer> ruts, Pageable pageable);
 
     List<Derivacion> findByIdDeptoIn(List<Long> idDeptos);
 

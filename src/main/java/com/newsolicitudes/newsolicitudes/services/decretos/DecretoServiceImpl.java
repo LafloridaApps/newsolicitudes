@@ -24,6 +24,7 @@ import com.newsolicitudes.newsolicitudes.repositories.DecretoRepository;
 import com.newsolicitudes.newsolicitudes.repositories.DecretoSolicitudRepository;
 import com.newsolicitudes.newsolicitudes.repositories.SolicitudRepository;
 import com.newsolicitudes.newsolicitudes.services.funcionario.FuncionarioService;
+import com.newsolicitudes.newsolicitudes.services.storage.AlmacenamientoDocumentos;
 import com.newsolicitudes.newsolicitudes.utlils.FechaUtils;
 
 import com.newsolicitudes.newsolicitudes.entities.Solicitud.EstadoSolicitud;
@@ -52,13 +53,14 @@ public class DecretoServiceImpl implements DecretoService {
     private final AprobacionesDecretadasMapper mapper;
     private final DocumentoDecretoService documentoDecretoService;
     private final DocumentoExcelService documentoExcelService;
+    private final AlmacenamientoDocumentos almacenamiento;
     private final ApiExtFuncionarioService apiExtFuncionarioService;
     private final com.newsolicitudes.newsolicitudes.repositories.AprobacionRepository aprobacionRepository;
 
     public DecretoServiceImpl(SolicitudRepository solicitudRepository, DecretoRepository decretoRepository,
             DecretoSolicitudRepository decretoSolicitudRepository, FuncionarioService funcionarioService,
             AprobacionesDecretadasMapper mapper, DocumentoDecretoService documentoDecretoService,
-            DocumentoExcelService documentoExcelService,
+            DocumentoExcelService documentoExcelService, AlmacenamientoDocumentos almacenamiento,
             ApiExtFuncionarioService apiExtFuncionarioService,
             com.newsolicitudes.newsolicitudes.repositories.AprobacionRepository aprobacionRepository) {
         this.solicitudRepository = solicitudRepository;
@@ -68,6 +70,7 @@ public class DecretoServiceImpl implements DecretoService {
         this.mapper = mapper;
         this.documentoDecretoService = documentoDecretoService;
         this.documentoExcelService = documentoExcelService;
+        this.almacenamiento = almacenamiento;
         this.apiExtFuncionarioService = apiExtFuncionarioService;
         this.aprobacionRepository = aprobacionRepository;
     }
@@ -178,8 +181,8 @@ public class DecretoServiceImpl implements DecretoService {
             throw new NotFoundException("No se encuentra el documento para el decreto: " + id);
         }
         try {
-            return java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path));
-        } catch (Exception e) {
+            return almacenamiento.leerBytes(java.nio.file.Path.of(path));
+        } catch (java.io.IOException e) {
             logger.error("Error al leer el archivo del decreto {} desde {}: {}", id, path, e.getMessage());
             throw new NotFoundException("No se encuentra el documento para el decreto: " + id);
         }
@@ -202,8 +205,8 @@ public class DecretoServiceImpl implements DecretoService {
         }
         String excelPath = path.replace("solicitudes.docx", "solicitudes.xlsx");
         try {
-            return java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(excelPath));
-        } catch (Exception e) {
+            return almacenamiento.leerBytes(java.nio.file.Path.of(excelPath));
+        } catch (java.io.IOException e) {
             logger.error("Error al leer el Excel del decreto {} desde {}: {}", id, excelPath, e.getMessage());
             throw new NotFoundException("No se encuentra el Excel para el decreto: " + id);
         }

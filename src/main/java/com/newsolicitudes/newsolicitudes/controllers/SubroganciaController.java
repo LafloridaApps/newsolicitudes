@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.newsolicitudes.newsolicitudes.dto.SearchSubroganciResponse;
+import com.newsolicitudes.newsolicitudes.dto.BuzonSubrogado;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaRequest;
 import com.newsolicitudes.newsolicitudes.services.searchsubrogancia.SubroganciasSearch;
 import com.newsolicitudes.newsolicitudes.services.subrogancia.SubroganciaService;
@@ -22,6 +23,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/solicitudes/subrogancia")
@@ -65,6 +67,14 @@ public class SubroganciaController {
     public Object confirmarPerfil(@PathVariable Long id, @RequestBody ConfirmarPerfilRequest request) {
         ceroPapel.confirmarPerfil(id, request.perfilId());
         return resultado(id);
+    }
+
+    @GetMapping("/buzones-activos")
+    public List<BuzonSubrogado> buscarBuzonesActivos(@RequestParam Integer rut) {
+        if (rut <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RUT inválido.");
+        }
+        return subroganciaService.buscarBuzonesActivos(rut);
     }
 
     @GetMapping("/search")

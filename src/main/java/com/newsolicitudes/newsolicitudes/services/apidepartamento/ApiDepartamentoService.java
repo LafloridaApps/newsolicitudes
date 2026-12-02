@@ -1,5 +1,7 @@
 package com.newsolicitudes.newsolicitudes.services.apidepartamento;
 
+import com.newsolicitudes.newsolicitudes.dto.BuzonDepartamento;
+
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
 import com.newsolicitudes.newsolicitudes.dto.RecordDepartamentoRequest;
 
@@ -18,6 +20,8 @@ public interface ApiDepartamentoService {
     List<DepartamentoResponse> obtenerFamiliaDepto(Long idDepto);
 
     List<DepartamentoList> getDepartamentosList();
+
+    List<BuzonDepartamento> buscarJefaturas(Integer rut);
 
     DepartamentoJerarquiaDTO getJerarquiaPorId(Long id);
 

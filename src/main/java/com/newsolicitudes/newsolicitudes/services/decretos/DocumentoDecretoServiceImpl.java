@@ -9,9 +9,7 @@ import org.springframework.stereotype.Service;
 import org.docx4j.XmlUtils;
 import jakarta.xml.bind.JAXBElement;
 
-import java.io.FileOutputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -22,6 +20,8 @@ import com.newsolicitudes.newsolicitudes.dto.AprobacionList;
 import com.newsolicitudes.newsolicitudes.entities.DocTemplates;
 import com.newsolicitudes.newsolicitudes.exceptions.DocumentException;
 import com.newsolicitudes.newsolicitudes.repositories.DocTemplatesRepository;
+import com.newsolicitudes.newsolicitudes.services.storage.AlmacenamientoDocumentos;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DocumentoDecretoServiceImpl implements DocumentoDecretoService {
@@ -32,9 +32,13 @@ public class DocumentoDecretoServiceImpl implements DocumentoDecretoService {
 
     private final DocTemplatesRepository docTemplatesRepository;
 
-    public DocumentoDecretoServiceImpl(DocProperties docProperties, DocTemplatesRepository docTemplatesRepository) {
+    private final AlmacenamientoDocumentos almacenamiento;
+
+    public DocumentoDecretoServiceImpl(DocProperties docProperties, DocTemplatesRepository docTemplatesRepository,
+            AlmacenamientoDocumentos almacenamiento) {
         this.docProperties = docProperties;
         this.docTemplatesRepository = docTemplatesRepository;
+        this.almacenamiento = almacenamiento;
     }
 
     @Override
@@ -54,41 +58,13 @@ public class DocumentoDecretoServiceImpl implements DocumentoDecretoService {
         logger.info("[generarDocumento] Template encontrado: {}", docTemplate.getDocFile());
 
         Long nroDecreto = aprobaciones.get(0).getNroDecreto();
-        String rutaPlantilla = docProperties.getTemplatesPath().concat(docTemplate.getDocFile());
-        String rutaVolumen = docProperties.getVolumePath();
-        String nombreArchivo = "solicitudes.docx";
-        String rutaDestino = rutaVolumen + nroDecreto + "/" + nombreArchivo;
-        logger.info("[generarDocumento] Ruta plantilla: {}", rutaPlantilla);
-        logger.info("[generarDocumento] Ruta volumen: {}", rutaVolumen);
-        logger.info("[generarDocumento] Ruta destino: {}", rutaDestino);
-
-        // Verificar que el template existe
-        java.io.File plantillaFile = new java.io.File(rutaPlantilla);
-        if (!plantillaFile.exists()) {
-            logger.error("[generarDocumento] El archivo de plantilla NO existe: {}", rutaPlantilla);
-            throw new DocumentException("No se encuentra la plantilla: " + rutaPlantilla);
-        }
-        logger.info("[generarDocumento] Plantilla existe: {} ({} bytes)", rutaPlantilla, plantillaFile.length());
-
-        // Verificar que el directorio de volumen existe o crearlo
-        Path directorio = Paths.get(rutaVolumen);
-        if (!Files.exists(directorio)) {
-            logger.warn("[generarDocumento] El directorio de volumen NO existe, creando: {}", rutaVolumen);
-            try {
-                Files.createDirectories(directorio);
-            } catch (Exception e) {
-                logger.error("[generarDocumento] No se pudo crear el directorio de volumen: {}", rutaVolumen, e);
-                throw new DocumentException("No se puede crear el directorio de destino: " + rutaVolumen);
-            }
-        }
+        Path rutaPlantilla = Paths.get(docProperties.getTemplatesPath()).resolve(docTemplate.getDocFile());
+        Path rutaDestino = Paths.get(docProperties.getVolumePath()).resolve(nroDecreto.toString())
+                .resolve("solicitudes.docx");
 
         try {
-            Path directorioDecreto = Paths.get(rutaVolumen + nroDecreto);
-            Files.createDirectories(directorioDecreto);
-            logger.info("[generarDocumento] Directorio del decreto creado: {}", directorioDecreto);
-
             WordprocessingMLPackage wordMLPackage = WordprocessingMLPackage
-                    .load(new java.io.FileInputStream(rutaPlantilla));
+                    .load(new ByteArrayInputStream(almacenamiento.leerBytes(rutaPlantilla)));
             MainDocumentPart documentPart = wordMLPackage.getMainDocumentPart();
             logger.info("[generarDocumento] Plantilla cargada correctamente.");
 
@@ -132,14 +108,12 @@ public class DocumentoDecretoServiceImpl implements DocumentoDecretoService {
             }
             logger.info("[generarDocumento] Relleno de filas completado.");
 
-            try (OutputStream out = new FileOutputStream(rutaDestino)) {
-                wordMLPackage.save(out);
-            }
+            almacenamiento.guardar(rutaDestino, wordMLPackage::save);
             logger.info("[generarDocumento] Documento guardado exitosamente en: {}", rutaDestino);
 
-            return rutaDestino;
+            return rutaDestino.toString();
 
-        } catch (DocumentException e) {
+        } catch (DocumentException | ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
             logger.error("[generarDocumento] Error generando documento", e);

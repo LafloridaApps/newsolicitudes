@@ -3,6 +3,7 @@ package com.newsolicitudes.newsolicitudes.services.derivacion;
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
 import com.newsolicitudes.newsolicitudes.config.AppProperties;
 import com.newsolicitudes.newsolicitudes.dto.DerivacionDto;
+import com.newsolicitudes.newsolicitudes.dto.FiltroBandeja;
 import com.newsolicitudes.newsolicitudes.dto.FuncionarioResponseApi;
 import com.newsolicitudes.newsolicitudes.dto.NivelDepartamento;
 import com.newsolicitudes.newsolicitudes.dto.PageSolicitudesResponse;
@@ -37,7 +38,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -154,17 +157,29 @@ public class DerivacionServiceImpl implements DerivacionService {
 
     // Obtiene una página de solicitudes basadas en las derivaciones de un departamento.
     @Override
-    public PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year) {
+    public PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber, Boolean noLeidas, Integer year, Boolean subrogado) {
+        return getDerivacionesByDeptoId(rut, idDepto, pageNumber, noLeidas, year, subrogado, FiltroBandeja.SIN_FILTRO);
+    }
+
+    @Override
+    public PageSolicitudesResponse getDerivacionesByDeptoId(Integer rut, Long idDepto, int pageNumber,
+            Boolean noLeidas, Integer year, Boolean subrogado, FiltroBandeja filtro) {
+        List<Subrogancia> subroganciasActivas = getSubroganciasActivasParaRut(rut);
+        if (Boolean.TRUE.equals(subrogado)
+                && subroganciasActivas.stream().noneMatch(s -> idDepto.equals(s.getIdDepto()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La subrogancia de este buzón no está vigente.");
+        }
+
         try {
-            // 1. Obtener subrogancias activas para el RUT del usuario.
-            List<Subrogancia> subroganciasActivas = getSubroganciasActivasParaRut(rut);
 
             // 2. Determinar qué departamentos consultar (el propio y los subrogados).
-            List<Long> deptoIds = getDeptoIdsIncluyendoSubrogancias(idDepto, subroganciasActivas);
+            List<Long> deptoIds = subrogado == null
+                    ? getDeptoIdsIncluyendoSubrogancias(idDepto, subroganciasActivas)
+                    : List.of(idDepto);
 
             // 3. Obtener los datos paginados del repositorio.
             Pageable pageable = PageRequest.of(pageNumber, 10);
-            Page<Derivacion> derivacionesPage = fetchPaginaDerivaciones(deptoIds, noLeidas, year, pageable);
+            Page<Derivacion> derivacionesPage = fetchPaginaDerivaciones(deptoIds, noLeidas, year, filtro, pageable);
 
             // 4. Mapear las entidades a DTOs, pasando las subrogancias para enriquecer la información.
             List<SolicitudDto> solicitudesDto = derivacionesPage.getContent().stream()
@@ -207,7 +222,19 @@ public class DerivacionServiceImpl implements DerivacionService {
     }
 
     // Obtiene la página de derivaciones desde el repositorio, aplicando el filtro de "no leídas" si es necesario.
-    private Page<Derivacion> fetchPaginaDerivaciones(List<Long> deptoIds, Boolean noLeidas, Integer year, Pageable pageable) {
+    private Page<Derivacion> fetchPaginaDerivaciones(List<Long> deptoIds, Boolean noLeidas, Integer year,
+            FiltroBandeja filtro, Pageable pageable) {
+        if (filtro.activo()) {
+            List<Integer> ruts = filtro.ruts();
+            if (ruts != null && ruts.isEmpty()) {
+                return Page.empty(pageable);
+            }
+
+            LocalDate inicioAnio = year == null ? null : LocalDate.of(year, 1, 1);
+            LocalDate finAnio = inicioAnio == null ? null : inicioAnio.plusYears(1);
+            return derivacionRepository.filtrarBandeja(deptoIds, Boolean.TRUE.equals(noLeidas), inicioAnio, finAnio,
+                    filtro.fechaInicio(), filtro.fechaTermino(), ruts != null, ruts == null ? List.of(0) : ruts, pageable);
+        }
         if (Boolean.TRUE.equals(noLeidas)) {
             return derivacionRepository.findUnreadByIdDeptoIn(deptoIds, year, pageable);
         } else {
