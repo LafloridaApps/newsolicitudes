@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.newsolicitudes.newsolicitudes.dto.DepartamentoResponse;
+import com.newsolicitudes.newsolicitudes.dto.NivelDepartamento;
 import com.newsolicitudes.newsolicitudes.entities.CambioDestinoDerivacion;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion;
 import com.newsolicitudes.newsolicitudes.entities.Derivacion.EstadoDerivacion;
@@ -127,15 +128,25 @@ public class CambioDestinoDerivacionService {
         var visitados = new HashSet<Long>();
         DepartamentoResponse actual = obtenerDepartamento(idActual);
         visitados.add(idActual);
-        while (actual.getIdDeptoSuperior() != null) {
+        while (actual.getIdDeptoSuperior() != null
+                && !NivelDepartamento.DIRECCION.name().equals(actual.getNivelDepartamento())
+                && !esAutoridadSuperior(actual)) {
             Long idSuperior = actual.getIdDeptoSuperior();
             if (!visitados.add(idSuperior)) {
                 throw jerarquiaNoDisponible();
             }
             actual = obtenerDepartamento(idSuperior);
-            ruta.add(actual);
+            if (!esAutoridadSuperior(actual)) {
+                ruta.add(actual);
+            }
         }
         return ruta;
+    }
+
+    private static boolean esAutoridadSuperior(DepartamentoResponse departamento) {
+        String nivel = departamento.getNivelDepartamento();
+        return NivelDepartamento.ADMINISTRACION.name().equals(nivel)
+                || NivelDepartamento.ALCALDIA.name().equals(nivel);
     }
 
     private DepartamentoResponse obtenerDepartamento(Long id) {

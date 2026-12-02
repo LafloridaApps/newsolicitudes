@@ -14,11 +14,14 @@ import jakarta.servlet.http.HttpServletRequest;
 public class PermisoAsociacionDepartamentoService {
     private final WebClient autenticacion;
     private final UsuarioRepository usuarios;
+    private final String rutaSesion;
 
     public PermisoAsociacionDepartamentoService(WebClient.Builder builder, UsuarioRepository usuarios,
-            @Value("${api.auth-url:https://intranet.laflorida.cl}") String authUrl) {
+            @Value("${api.auth-url:https://intranet.laflorida.cl}") String authUrl,
+            @Value("${api.auth-session-path:/api/auth/me-funcionarios}") String rutaSesion) {
         this.autenticacion = builder.baseUrl(authUrl).build();
         this.usuarios = usuarios;
+        this.rutaSesion = rutaSesion;
     }
 
     public record Identidad(String rut) { }
@@ -36,7 +39,7 @@ public class PermisoAsociacionDepartamentoService {
         }
         Sesion sesion;
         try {
-            sesion = autenticacion.get().uri("/api/auth/me-funcionarios").cookie("token", token)
+            sesion = autenticacion.get().uri(rutaSesion).cookie("token", token)
                     .retrieve().bodyToMono(Sesion.class).timeout(Duration.ofSeconds(10)).block();
         } catch (org.springframework.web.reactive.function.client.WebClientResponseException error) {
             if (error.getStatusCode().value() == 401 || error.getStatusCode().value() == 403) {

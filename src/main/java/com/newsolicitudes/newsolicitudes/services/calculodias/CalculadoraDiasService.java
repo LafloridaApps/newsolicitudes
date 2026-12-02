@@ -2,6 +2,8 @@ package com.newsolicitudes.newsolicitudes.services.calculodias;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.Month;
+import java.util.Set;
 import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
@@ -24,12 +26,17 @@ public class CalculadoraDiasService {
             return calcularDiasCorridos(request);
         }
         String tipo = request.getTipoSolicitud();
-        if (tipo.equalsIgnoreCase("ADMINISTRATIVO")) {
-            return calcularDiasAdministrativo(request);
-        } else if (tipo.equalsIgnoreCase("FERIADO")) {
-            return calcularDiasFeriado(request);
+        if (!"ADMINISTRATIVO".equalsIgnoreCase(tipo) && !"FERIADO".equalsIgnoreCase(tipo)) {
+            return 0;
         }
-        return 0;
+
+        LocalDate inicio = request.getFechaInicio();
+        LocalDate fin = request.getFechaFin();
+        contarDiasCorridos(inicio, fin);
+        // Se necesitan los feriados posteriores al rango para hallar la última jornada hábil.
+        LocalDate finCalendario = fin.getMonth() == Month.DECEMBER ? fin.withDayOfMonth(31) : fin;
+        Set<LocalDate> feriados = feriadoRepository.buscarFechas(inicio, finCalendario);
+        return calcularHabiles(request, feriados);
     }
 
     private double calcularDiasCorridos(SolicitudRequest request) {
@@ -50,48 +57,61 @@ public class CalculadoraDiasService {
         return ChronoUnit.DAYS.between(inicio, fin) + 1;
     }
 
-    private double calcularDiasAdministrativo(SolicitudRequest request) {
+    private double calcularHabiles(SolicitudRequest request, Set<LocalDate> feriados) {
         LocalDate inicio = request.getFechaInicio();
         LocalDate fin = request.getFechaFin();
-
-        if (inicio.equals(fin)) {
-            return request.getJornadaInicio().equals(request.getJornadaTermino()) ? 0.5 : 1.0;
-        }
-
-        double diasHabiles = contarDiasHabiles(inicio, fin);
-
-        if (request.getJornadaInicio().equalsIgnoreCase(request.getJornadaTermino())) {
-            diasHabiles -= 0.5;
-        }
-
-        return diasHabiles;
-    }
-
-    private double calcularDiasFeriado(SolicitudRequest request) {
-        LocalDate inicio = request.getFechaInicio();
-        LocalDate fin = request.getFechaFin();
-        return contarDiasHabiles(inicio, fin);
-    }
-
-    private double contarDiasHabiles(LocalDate inicio, LocalDate fin) {
         double dias = 0;
-        LocalDate fecha = inicio;
-
-        while (!fecha.isAfter(fin)) {
-            if (esDiaHabil(fecha)) {
-                dias+=1;
-            }
-            fecha = fecha.plusDays(1);
+        boolean incluyeMediaJornada = false;
+        for (LocalDate fecha = inicio; !fecha.isAfter(fin); fecha = fecha.plusDays(1)) {
+            double jornada = valorJornada(fecha, feriados);
+            dias += jornada;
+            incluyeMediaJornada |= jornada == 0.5;
         }
+        if ("FERIADO".equalsIgnoreCase(request.getTipoSolicitud())) {
+            return dias;
+        }
+        if (incluyeMediaJornada) {
+            return ajustarJornadas(request, feriados, dias);
+        }
+        boolean mismaJornada = request.getJornadaInicio().equalsIgnoreCase(request.getJornadaTermino());
+        if (inicio.equals(fin)) {
+            return mismaJornada ? 0.5 : 1;
+        }
+        return mismaJornada ? dias - 0.5 : dias;
+    }
 
+    private double ajustarJornadas(SolicitudRequest request, Set<LocalDate> feriados, double dias) {
+        double inicio = valorJornada(request.getFechaInicio(), feriados);
+        double fin = valorJornada(request.getFechaFin(), feriados);
+        if ("PM".equalsIgnoreCase(request.getJornadaInicio()) && inicio > 0) {
+            dias -= 0.5;
+        }
+        if ("AM".equalsIgnoreCase(request.getJornadaTermino()) && fin == 1) {
+            dias -= 0.5;
+        }
         return dias;
     }
 
-    private boolean esDiaHabil(LocalDate fecha) {
-        DayOfWeek dia = fecha.getDayOfWeek();
-        boolean esFinDeSemana = (dia.equals(DayOfWeek.SATURDAY) || dia.equals(DayOfWeek.SUNDAY));
-        boolean esFeriado = feriadoRepository.existsByFecha(fecha);
+    private double valorJornada(LocalDate fecha, Set<LocalDate> feriados) {
+        if (!esDiaHabil(fecha, feriados)) {
+            return 0;
+        }
+        if (fecha.getMonth() != Month.DECEMBER || fecha.getDayOfMonth() == 25) {
+            return 1;
+        }
+        LocalDate limite = fecha.getDayOfMonth() < 25 ? fecha.withDayOfMonth(25)
+                : fecha.withDayOfMonth(31).plusDays(1);
+        for (LocalDate posterior = fecha.plusDays(1); posterior.isBefore(limite); posterior = posterior.plusDays(1)) {
+            if (esDiaHabil(posterior, feriados)) {
+                return 1;
+            }
+        }
+        return 0.5;
+    }
 
-        return !esFinDeSemana && !esFeriado;
+    private boolean esDiaHabil(LocalDate fecha, Set<LocalDate> feriados) {
+        DayOfWeek dia = fecha.getDayOfWeek();
+        return dia != DayOfWeek.SATURDAY && dia != DayOfWeek.SUNDAY
+                && !feriados.contains(fecha);
     }
 }

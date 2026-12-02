@@ -19,7 +19,7 @@ class PermisoAsociacionDepartamentoTest {
     @Test
     void rutGestorEnQueryNoAutorizaSinSesion() {
         var usuarios = mock(UsuarioRepository.class);
-        var service = new PermisoAsociacionDepartamentoService(WebClient.builder(), usuarios, "http://auth.test");
+        var service = new PermisoAsociacionDepartamentoService(WebClient.builder(), usuarios, "http://auth.test", "/auth-funcionario/me");
         var request = new MockHttpServletRequest(); request.addParameter("rutGestor", "123");
         request.addHeader("X-Departamento-Admin", "1");
         assertEquals(401, assertThrows(ResponseStatusException.class, () -> service.exigirAdministrador(request)).getStatusCode().value());
@@ -52,11 +52,12 @@ class PermisoAsociacionDepartamentoTest {
 
     private PermisoAsociacionDepartamentoService servicioConSesion(UsuarioRepository usuarios) {
         ExchangeFunction exchange = request -> {
+            assertEquals("http://auth.test/auth-funcionario/me", request.url().toString());
             assertEquals("token=sesion", request.cookies().toSingleValueMap().entrySet().stream()
                     .map(e -> e.getKey() + "=" + e.getValue()).findFirst().orElseThrow());
             return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json")
                     .body("{\"success\":true,\"data\":{\"rut\":\"123\"}}").build());
         };
-        return new PermisoAsociacionDepartamentoService(WebClient.builder().exchangeFunction(exchange), usuarios, "http://auth.test");
+        return new PermisoAsociacionDepartamentoService(WebClient.builder().exchangeFunction(exchange), usuarios, "http://auth.test", "/auth-funcionario/me");
     }
 }
