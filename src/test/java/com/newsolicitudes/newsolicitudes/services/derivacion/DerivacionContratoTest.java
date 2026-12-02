@@ -45,11 +45,11 @@ class DerivacionContratoTest {
         var firma = new Derivacion();
         firma.setTipo(TipoDerivacion.FIRMA);
         firma.setEstadoDerivacion(EstadoDerivacion.PENDIENTE);
-        when(repositorio.findById(1L)).thenReturn(Optional.of(firma));
+        when(repositorio.bloquearPorId(1L)).thenReturn(Optional.of(firma));
         var visacion = new Derivacion();
         visacion.setTipo(TipoDerivacion.VISACION);
         visacion.setEstadoDerivacion(EstadoDerivacion.DERIVADA);
-        when(repositorio.findById(2L)).thenReturn(Optional.of(visacion));
+        when(repositorio.bloquearPorId(2L)).thenReturn(Optional.of(visacion));
 
         assertThrows(DerivacionExceptions.class, () -> servicio.crearSiguienteDerivacion(1L, 200));
         assertThrows(DerivacionExceptions.class, () -> servicio.crearSiguienteDerivacion(2L, 200));
@@ -69,7 +69,7 @@ class DerivacionContratoTest {
         derivacion.setIdDepto(2L);
         var departamento = new DepartamentoResponse();
         departamento.setRutJefe(200);
-        when(repositorio.findById(1L)).thenReturn(Optional.of(derivacion));
+        when(repositorio.bloquearPorId(1L)).thenReturn(Optional.of(derivacion));
         when(departamentos.getDepartamentoById(2L)).thenReturn(departamento);
         var sinJefatura = new SolicitudException("No se encontró una jefatura disponible.");
         when(departamentos.getDepartamentoDestino(eq(200), same(departamento),

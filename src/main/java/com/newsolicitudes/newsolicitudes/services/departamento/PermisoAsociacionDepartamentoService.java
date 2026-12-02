@@ -24,7 +24,7 @@ public class PermisoAsociacionDepartamentoService {
     public record Identidad(String rut) { }
     public record Sesion(Boolean success, Identidad data) { }
 
-    public boolean puedeAdministrar(HttpServletRequest request) {
+    public String obtenerRutAutenticado(HttpServletRequest request) {
         String token = null;
         if (request.getCookies() != null) {
             for (var cookie : request.getCookies()) {
@@ -32,7 +32,7 @@ public class PermisoAsociacionDepartamentoService {
             }
         }
         if (token == null || token.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicie sesión para administrar departamentos.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicie sesión para continuar.");
         }
         Sesion sesion;
         try {
@@ -50,7 +50,11 @@ public class PermisoAsociacionDepartamentoService {
                 || sesion.data().rut() == null || !sesion.data().rut().matches("[0-9.]+(?:-[0-9kK])?")) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La sesión no es válida.");
         }
-        String rut = sesion.data().rut().replace(".", "").split("-")[0];
+        return sesion.data().rut().replace(".", "").split("-")[0];
+    }
+
+    public boolean puedeAdministrar(HttpServletRequest request) {
+        String rut = obtenerRutAutenticado(request);
         return usuarios.findByRut(rut).stream().flatMap(u -> u.getModulos().stream())
                 .anyMatch(m -> "ADMINISTRACION".equals(m.getNombre()) || "PARAMETROS".equals(m.getNombre()));
     }
