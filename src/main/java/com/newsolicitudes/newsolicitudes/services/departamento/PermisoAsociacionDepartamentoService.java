@@ -57,9 +57,13 @@ public class PermisoAsociacionDepartamentoService {
     }
 
     public boolean puedeAdministrar(HttpServletRequest request) {
+        return tieneModulo(request, java.util.Set.of("ADMINISTRACION", "PARAMETROS"));
+    }
+
+    public boolean tieneModulo(HttpServletRequest request, java.util.Set<String> modulos) {
         String rut = obtenerRutAutenticado(request);
         return usuarios.findByRut(rut).stream().flatMap(u -> u.getModulos().stream())
-                .anyMatch(m -> "ADMINISTRACION".equals(m.getNombre()) || "PARAMETROS".equals(m.getNombre()));
+                .anyMatch(m -> modulos.contains(m.getNombre()));
     }
 
     public void exigirAdministrador(HttpServletRequest request) {

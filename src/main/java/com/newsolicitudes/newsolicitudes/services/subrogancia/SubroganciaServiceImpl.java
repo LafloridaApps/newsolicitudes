@@ -72,18 +72,4 @@ public class SubroganciaServiceImpl implements SubroganciaService {
                 return subroganciaRepository.buscarBuzonesActivos(rut, hoy);
         }
 
-        @Override
-        @Transactional
-        public void borrarSubrogancia(Long idSubrogancia) {
-                Subrogancia subrogancia = subroganciaRepository.findForUpdate(idSubrogancia).orElseThrow(() ->
-                                new SubroganciaException(
-                                        "No existe la subrogancia " + idSubrogancia));
-                if (subrogancia.getCeroPapelReprogramacionId() != null) {
-                        throw new SubroganciaException(
-                                "La subrogancia tiene una reprogramación pendiente de conciliación");
-                }
-
-                subroganciaRepository.delete(subrogancia);
-        }
-
 }

@@ -15,6 +15,4 @@ public interface SubroganciaService {
 
     List<BuzonSubrogado> buscarBuzonesActivos(Integer rut);
 
-    void borrarSubrogancia(Long idSubrogancia);
-
 }

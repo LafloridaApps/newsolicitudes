@@ -29,7 +29,7 @@ class SubroganciaControllerTest {
                 mock(com.newsolicitudes.newsolicitudes.repositories.PerfilDepartamentoCeroPapelRepository.class),
                 mock(com.newsolicitudes.newsolicitudes.services.departamento.DepartamentoService.class),
                 event -> {}, mock(com.newsolicitudes.newsolicitudes.services.ceropapel.CeroPapelConfiguracion.class));
-        var controller = new SubroganciaController(local, mock(SubroganciasSearch.class), externo);
+        var controller = new SubroganciaController(local, mock(SubroganciasSearch.class), externo, null, null);
         var request = new SubroganciaRequest();
         request.setFechaInicio(LocalDate.of(2027, 1, 2));
         request.setFechaFin(LocalDate.of(2027, 1, 3));
@@ -55,7 +55,7 @@ class SubroganciaControllerTest {
     @Test void paginaMantieneFiltroOrdenYTotal() {
         var busqueda = mock(SubroganciasSearch.class);
         var controller = new SubroganciaController(mock(SubroganciaService.class), busqueda,
-                null);
+                null, null, null);
         var pagina = PageRequest.of(1, 10, Sort.by(Sort.Direction.DESC, "fechaFin", "id"));
         var registro = new SearchSubroganciResponse.Builder().idSubrogancia(7L)
                 .ceroPapel("PENDIENTE_PERFIL", null, null, null, true).build();
@@ -75,7 +75,7 @@ class SubroganciaControllerTest {
     @Test void rechazaTamanoSuperiorAlLimite() {
         var busqueda = mock(SubroganciasSearch.class);
         var controller = new SubroganciaController(mock(SubroganciaService.class), busqueda,
-                null);
+                null, null, null);
         var error = assertThrows(ResponseStatusException.class,
                 () -> controller.buscarPagina(null, null, null, 0, 51));
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());

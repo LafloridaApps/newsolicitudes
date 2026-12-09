@@ -37,6 +37,7 @@ public class CeroPapelSubroganciaService {
     private static final Set<String> MODOS_CONSULTABLES = Set.of("programada", "inmediata_con_termino");
     private static final String CONSULTAR_TAREA = "consultarProgramacionSubrogancia.php";
     private static final String ACTIVAR = "activarSubrogancia.php";
+    private static final String CANCELAR_TAREA = "caducarSubrogancia.php";
     private static final String MDC_REGISTRO = "ceroPapelRegistro";
     private static final String MDC_ORIGEN = "ceroPapelOrigen";
     private static final String TAREA_ID = "tare_id";
@@ -451,14 +452,91 @@ public class CeroPapelSubroganciaService {
     private void validarProgramacionOriginal(ProgramacionOriginal original, String token) {
         var tarea = llamar(CONSULTAR_TAREA, Map.of(TOKEN, token, TAREA_ID, original.tarea()));
         verificar(tarea);
-        if (!"pendiente".equals(tarea.get("estado_programacion"))
-                || !original.tarea().equals(numero(tarea.get(TAREA_ID)))
-                || !original.perfil().equals(numero(tarea.get(PERFIL_ID)))
-                || !Long.valueOf(original.rut()).equals(numero(tarea.get("rut_subrogante")))
-                || !(original.inicio() + " 00:00:00").equals(tarea.get("fecha_inicio"))
-                || !(original.fin() + " 23:59:59").equals(tarea.get("fecha_fin"))) {
+        if (!"pendiente".equals(tarea.get("estado_programacion")) || !coincideProgramacion(original, tarea)) {
             throw new ReprogramacionRechazada("La programación remota ya no coincide con la programación local pendiente.");
         }
+    }
+
+    private boolean coincideProgramacion(ProgramacionOriginal original, Map<String, Object> tarea) {
+        return original.tarea().equals(numero(tarea.get(TAREA_ID)))
+                && original.perfil().equals(numero(tarea.get(PERFIL_ID)))
+                && Long.valueOf(original.rut()).equals(numero(tarea.get("rut_subrogante")))
+                && (original.inicio() + " 00:00:00").equals(tarea.get("fecha_inicio"))
+                && (original.fin() + " 23:59:59").equals(tarea.get("fecha_fin"));
+    }
+
+    static class CancelacionRechazada extends RuntimeException {
+        CancelacionRechazada(String mensaje) {
+            super(mensaje);
+        }
+    }
+
+    void cancelarTarea(String operacion, ProgramacionOriginal original, boolean soloConsultar) {
+        try (var origen = org.slf4j.MDC.putCloseable(MDC_ORIGEN, "CANCELACION_MANUAL");
+                var registro = org.slf4j.MDC.putCloseable(MDC_REGISTRO, original.id().toString());
+                var correlacion = org.slf4j.MDC.putCloseable(MDC_OPERACION, operacion)) {
+            conexionActual.set(obtenerConexionCancelacion());
+            var parametros = prepararCancelacion(original);
+            String estado = parametros.estado();
+            if ("cancelada".equals(estado)) {
+                registrarTraza(null, "CANCELACION", "CANCELADA", null, null, null);
+                return;
+            }
+            if (soloConsultar) {
+                throw new CancelacionRechazada("Cero Papel aún no confirma que la tarea esté cancelada. Se conserva el registro local.");
+            }
+            if (!"pendiente".equals(estado)) {
+                throw new CancelacionRechazada("La tarea de Cero Papel ya no está pendiente. Se conserva el registro local.");
+            }
+            enviarCancelacion(original, parametros.token());
+        } finally {
+            conexionActual.remove();
+        }
+    }
+
+    private CeroPapelConfiguracion.Conexion obtenerConexionCancelacion() {
+        try {
+            return configuracion.obtenerConexion();
+        } catch (RuntimeException error) {
+            throw new CancelacionRechazada("No se pudo cargar la conexión de Cero Papel. Se conserva el registro local.");
+        }
+    }
+
+    private record CancelacionRemota(String token, String estado) {}
+
+    private CancelacionRemota prepararCancelacion(ProgramacionOriginal original) {
+        try {
+            exigirHabilitada();
+            String token = autenticar(PLAZO_VERIFICACION);
+            var tarea = llamar(CONSULTAR_TAREA, Map.of(TOKEN, token, TAREA_ID, original.tarea()), PLAZO_VERIFICACION);
+            verificar(tarea);
+            String estado = texto(tarea.get("estado_programacion"));
+            if (!"programada".equals(tarea.get("modo")) || !coincideProgramacion(original, tarea)
+                    || tarea.get("subr_id") != null || !ESTADOS_PROGRAMACION.contains(estado)) {
+                throw new CancelacionRechazada("La tarea remota no corresponde a la programación pendiente de este registro.");
+            }
+            return new CancelacionRemota(token, estado);
+        } catch (CancelacionRechazada rechazo) {
+            throw rechazo;
+        } catch (RuntimeException error) {
+            throw new CancelacionRechazada("No se pudo verificar la tarea en Cero Papel. Se conserva el registro local.");
+        }
+    }
+
+    private void enviarCancelacion(ProgramacionOriginal original, String token) {
+        var respuesta = llamar(CANCELAR_TAREA, Map.of(TOKEN, token, PERFIL_ID, original.perfil(),
+                TAREA_ID, original.tarea()));
+        if ("ERROR".equals(respuesta.get(ESTADO))) {
+            throw new CancelacionRechazada("Cero Papel rechazó la cancelación (" + codigoSeguro(respuesta) + ").");
+        }
+        if (!"OK".equals(respuesta.get(ESTADO)) || !"programada_cancelada".equals(respuesta.get("modo"))
+                || !original.perfil().equals(numero(respuesta.get(PERFIL_ID)))
+                || !original.tarea().equals(numero(respuesta.get(TAREA_ID)))) {
+            throw new IllegalStateException("Cero Papel no confirmó la cancelación de la tarea solicitada.");
+        }
+        registrarTraza(null, "CANCELACION", "CANCELADA", null, null, null);
+        logger.info("CeroPapel tarea cancelada operacionId={} subroganciaLocal={} tare_id={}",
+                org.slf4j.MDC.get(MDC_OPERACION), original.id(), original.tarea());
     }
 
     private ReemplazoConfirmado enviarReemplazo(ProgramacionOriginal original,
@@ -559,7 +637,7 @@ public class CeroPapelSubroganciaService {
     }
 
     private boolean llamadaMutante(String endpoint) {
-        return ACTIVAR.equals(endpoint) || "reprogramarSubrogancia.php".equals(endpoint);
+        return ACTIVAR.equals(endpoint) || CANCELAR_TAREA.equals(endpoint) || "reprogramarSubrogancia.php".equals(endpoint);
     }
 
     private void registrarTraza(String llamada, String etapa, String resultado, String codigo, Integer http, Long duracion) {

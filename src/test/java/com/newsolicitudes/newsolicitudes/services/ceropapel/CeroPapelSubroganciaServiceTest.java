@@ -2,6 +2,7 @@ package com.newsolicitudes.newsolicitudes.services.ceropapel;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -65,6 +66,7 @@ class CeroPapelSubroganciaServiceTest {
         private String perfilesSubrogante;
         private String activacion;
         private String reprogramacion;
+        private String cancelacion;
         private String consultaTarea;
         private String tipoRespuesta;
         private HttpStatus httpStatus;
@@ -75,7 +77,7 @@ class CeroPapelSubroganciaServiceTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({CeroPapelSubroganciaService.class, SubroganciaServiceImpl.class, ReprogramacionCeroPapelService.class})
+    @Import({CeroPapelSubroganciaService.class, SubroganciaServiceImpl.class, ReprogramacionCeroPapelService.class, CancelacionCeroPapelService.class})
     static class Config {
         @Bean CeroPapelConfiguracion configuracion(CeroPapelProperties properties) {
             return new CeroPapelConfiguracion() {
@@ -103,6 +105,10 @@ class CeroPapelSubroganciaServiceTest {
                         estado.registro = (Subrogancia) args[0];
                         if (estado.registro.getId() == null) estado.registro.setId(1L);
                         yield estado.registro;
+                    }
+                    case "delete" -> {
+                        estado.registro = null;
+                        yield null;
                     }
                     case "existeSubrogancia" -> Optional.empty();
                     case "existsByIdNotAndJefeDepartamentoAndIdDeptoAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual" -> false;
@@ -178,6 +184,9 @@ class CeroPapelSubroganciaServiceTest {
                         {"estado":"OK","estado_programacion":"pendiente","tare_id":456,"perf_id":123,
                          "rut_subrogante":222,"fecha_inicio":"%s 00:00:00","fecha_fin":"%s 23:59:59"}
                         """.formatted(estado.registro.getFechaInicio(), estado.registro.getFechaFin());
+            }
+            if (endpoint.endsWith("caducarSubrogancia.php")) {
+                return estado.cancelacion;
             }
             if (endpoint.endsWith("reprogramarSubrogancia.php")) {
                 return estado.reprogramacion;
@@ -271,6 +280,83 @@ class CeroPapelSubroganciaServiceTest {
         subrogancia.setCeroPapelTareaId(456L);
         return new ReprogramacionCeroPapelService.Solicitud(222,
                 FechaUtils.fechaActual().plusDays(4), FechaUtils.fechaActual().plusDays(5));
+    }
+
+    private void respuestaCancelacion(String estadoTarea, String respuesta) {
+        cambio();
+        estado.consultaTarea = """
+                {"estado":"OK","estado_programacion":"%s","modo":"programada","tare_id":456,
+                 "perf_id":123,"rut_subrogante":222,"fecha_inicio":"%s 00:00:00","fecha_fin":"%s 23:59:59"}
+                """.formatted(estadoTarea, subrogancia.getFechaInicio(), subrogancia.getFechaFin());
+        estado.cancelacion = respuesta;
+    }
+
+    @Test void eliminaLocalmenteSoloDespuesDeCancelarLaTareaExacta() {
+        respuestaCancelacion("pendiente", """
+                {"estado":"OK","modo":"programada_cancelada","perf_id":123,"tare_id":456}
+                """);
+        try (var ctx = crearContexto()) {
+            var resultado = ctx.getBean(CancelacionCeroPapelService.class).eliminar(1L);
+            assertTrue(resultado.canceladaCeroPapel());
+            assertEquals(456L, resultado.tarea());
+            assertNull(estado.registro);
+            assertTrue(estado.cuerpos.getLast().contains("\"tare_id\":456"));
+            assertTrue(estado.cuerpos.getLast().contains("\"perf_id\":123"));
+        }
+    }
+
+    @Test void noTerminaUnaTareaQueYaComenzo() {
+        respuestaCancelacion("iniciada", null);
+        try (var ctx = crearContexto()) {
+            var servicio = ctx.getBean(CancelacionCeroPapelService.class);
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> servicio.eliminar(1L));
+            assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+            assertEquals("ENVIADA", subrogancia.getCeroPapelEstado());
+            assertNotNull(estado.registro);
+            assertFalse(estado.llamadas.stream().anyMatch(ruta -> ruta.endsWith("caducarSubrogancia.php")));
+        }
+    }
+
+    @Test void rechazoDeCeroPapelConservaElEstadoYDetalleOriginales() {
+        respuestaCancelacion("pendiente", """
+                {"estado":"ERROR","codigo":"PROGRAMACION_NO_ENCONTRADA"}
+                """);
+        subrogancia.setCeroPapelDetalle("Detalle original");
+        try (var ctx = crearContexto()) {
+            var servicio = ctx.getBean(CancelacionCeroPapelService.class);
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> servicio.eliminar(1L));
+            assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+            assertTrue(error.getReason().contains("PROGRAMACION_NO_ENCONTRADA"));
+            assertEquals("ENVIADA", estado.registro.getCeroPapelEstado());
+            assertEquals("Detalle original", estado.registro.getCeroPapelDetalle());
+        }
+    }
+
+    @Test void respuestaInciertaConservaElRegistroYLaSiguienteRevisionSoloConsulta() {
+        respuestaCancelacion("pendiente", "<html>no disponible</html>");
+        try (var ctx = crearContexto()) {
+            var servicio = ctx.getBean(CancelacionCeroPapelService.class);
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> servicio.eliminar(1L));
+            assertEquals(HttpStatus.BAD_GATEWAY, error.getStatusCode());
+            assertEquals("CANCELACION_PENDIENTE", estado.registro.getCeroPapelEstado());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> servicio.eliminar(1L));
+            assertNotNull(estado.registro);
+
+            estado.consultaTarea = estado.consultaTarea.replace("\"pendiente\"", "\"cancelada\"");
+            assertTrue(servicio.eliminar(1L).canceladaCeroPapel());
+            assertNull(estado.registro);
+            assertEquals(1, estado.llamadas.stream().filter(ruta -> ruta.endsWith("caducarSubrogancia.php")).count());
+        }
+    }
+
+    @Test void eliminaElRegistroSoloLocalSinLlamarACeroPapel() {
+        subrogancia.setCeroPapelEstado("DESACTIVADA");
+        try (var ctx = crearContexto()) {
+            var resultado = ctx.getBean(CancelacionCeroPapelService.class).eliminar(1L);
+            assertFalse(resultado.canceladaCeroPapel());
+            assertNull(estado.registro);
+            assertTrue(estado.llamadas.isEmpty());
+        }
     }
 
     @Test void reemplazoConfirmadoActualizaTareaYPeriodo() {

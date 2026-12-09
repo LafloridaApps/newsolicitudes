@@ -18,8 +18,11 @@ import com.newsolicitudes.newsolicitudes.services.subrogancia.SubroganciaService
 
 import com.newsolicitudes.newsolicitudes.services.ceropapel.CeroPapelSubroganciaService;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaCreadaResponse;
+import com.newsolicitudes.newsolicitudes.services.ceropapel.CancelacionCeroPapelService;
+import com.newsolicitudes.newsolicitudes.services.departamento.PermisoAsociacionDepartamentoService;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -35,12 +38,18 @@ public class SubroganciaController {
     private final SubroganciaService subroganciaService;
     private final SubroganciasSearch subroganciasSearch;
     private final CeroPapelSubroganciaService ceroPapel;
+    private final CancelacionCeroPapelService cancelaciones;
+    private final PermisoAsociacionDepartamentoService sesiones;
 
     public SubroganciaController(SubroganciaService subroganciaService, SubroganciasSearch subroganciasSearch,
-            CeroPapelSubroganciaService ceroPapel) {
+            CeroPapelSubroganciaService ceroPapel,
+            CancelacionCeroPapelService cancelaciones,
+            PermisoAsociacionDepartamentoService sesiones) {
         this.subroganciaService = subroganciaService;
         this.subroganciasSearch = subroganciasSearch;
         this.ceroPapel = ceroPapel;
+        this.cancelaciones = cancelaciones;
+        this.sesiones = sesiones;
     }
 
     @PostMapping("/create")
@@ -109,11 +118,12 @@ public class SubroganciaController {
     }
 
     @DeleteMapping("/{id}/delete")
-    public ResponseEntity<Object> deleteSubroganciaById(@PathVariable Long id) {
-
-        subroganciaService.borrarSubrogancia(id);
-        return ResponseEntity.status(HttpStatus.OK).body(Map.of("message", "Subrogancia eliminada correctamente"));
-
+    public CancelacionCeroPapelService.Resultado deleteSubroganciaById(
+            @PathVariable Long id, HttpServletRequest request) {
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
+        if (!sesiones.tieneModulo(request, Set.of("RRHH"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tiene permiso para eliminar subrogancias.");
+        }
+        return cancelaciones.eliminar(id);
     }
-
 }
