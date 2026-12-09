@@ -20,6 +20,9 @@ public interface SubroganciaRepository extends JpaRepository<Subrogancia, Long>,
         @Query("select s from Subrogancia s where s.id = :id")
         Optional<Subrogancia> findForUpdate(@Param("id") Long id);
 
+        boolean existsByIdNotAndJefeDepartamentoAndIdDeptoAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(
+                        Long id, Integer jefeDepartamento, Long idDepto, LocalDate fin, LocalDate inicio);
+
         Optional<Subrogancia> findBySolicitudId(Long solicitudId);
 
         List<Subrogancia> findByJefeDepartamentoAndIdDeptoAndFechaInicioAndFechaFin(

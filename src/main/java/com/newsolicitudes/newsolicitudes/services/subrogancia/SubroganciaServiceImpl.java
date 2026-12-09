@@ -14,7 +14,6 @@ import com.newsolicitudes.newsolicitudes.entities.Subrogancia;
 import com.newsolicitudes.newsolicitudes.exceptions.SubroganciaException;
 import com.newsolicitudes.newsolicitudes.repositories.SubroganciaRepository;
 import com.newsolicitudes.newsolicitudes.utlils.FechaUtils;
-import com.newsolicitudes.newsolicitudes.utlils.RepositoryUtils;
 
 @Service
 public class SubroganciaServiceImpl implements SubroganciaService {
@@ -74,9 +73,15 @@ public class SubroganciaServiceImpl implements SubroganciaService {
         }
 
         @Override
+        @Transactional
         public void borrarSubrogancia(Long idSubrogancia) {
-                Subrogancia subrogancia = RepositoryUtils.findOrThrow(subroganciaRepository.findById(idSubrogancia),
-                                String.format("No existe la subrogancia %d", idSubrogancia));
+                Subrogancia subrogancia = subroganciaRepository.findForUpdate(idSubrogancia).orElseThrow(() ->
+                                new SubroganciaException(
+                                        "No existe la subrogancia " + idSubrogancia));
+                if (subrogancia.getCeroPapelReprogramacionId() != null) {
+                        throw new SubroganciaException(
+                                "La subrogancia tiene una reprogramación pendiente de conciliación");
+                }
 
                 subroganciaRepository.delete(subrogancia);
         }

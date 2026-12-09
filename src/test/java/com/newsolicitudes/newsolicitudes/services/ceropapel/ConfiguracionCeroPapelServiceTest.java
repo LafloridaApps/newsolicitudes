@@ -94,6 +94,46 @@ class ConfiguracionCeroPapelServiceTest {
     }
 
     @Test
+    void claveDeCifradoAusenteDevuelve503SinActivarNiExponerCredenciales() throws Exception {
+        var inicial = service.consultar();
+        service.guardar(new ConfiguracionCeroPapelRequest(false, inicial.url(), inicial.usuario(), "", inicial.version()));
+        var desactivada = service.consultar();
+        String claveOriginal = properties.getEncryptionKey();
+        try {
+            properties.setEncryptionKey("");
+            var request = new ConfiguracionCeroPapelRequest(true, inicial.url(), inicial.usuario(), "", desactivada.version());
+            var error = assertThrows(ResponseStatusException.class, () -> service.guardar(request));
+            assertEquals(503, error.getStatusCode().value());
+            assertFalse(service.estaHabilitada());
+            controlador(true).perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .post("/solicitudes/subrogancia/integracion/clave").param("rutGestor", "12345678")
+                    .header("X-CeroPapel-Config", "1"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isServiceUnavailable())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.clave").doesNotExist());
+        } finally {
+            properties.setEncryptionKey(claveOriginal);
+        }
+    }
+
+    @Test
+    void permiteReingresarLaContrasenaConUnaNuevaClaveDeCifrado() {
+        var inicial = service.consultar();
+        String claveOriginal = properties.getEncryptionKey();
+        byte[] claveNueva = new byte[32];
+        claveNueva[0] = 1;
+        try {
+            properties.setEncryptionKey(java.util.Base64.getEncoder().encodeToString(claveNueva));
+            var error = assertThrows(ResponseStatusException.class, service::consultarClave);
+            assertEquals(503, error.getStatusCode().value());
+            service.guardar(new ConfiguracionCeroPapelRequest(true, inicial.url(), inicial.usuario(),
+                    "contraseña de prueba", inicial.version()));
+            assertEquals("contraseña de prueba", service.obtenerConexion().clave());
+        } finally {
+            properties.setEncryptionKey(claveOriginal);
+        }
+    }
+
+    @Test
     void cifradoEsAleatorioYDetectaAlteraciones() {
         byte[] primero = claves.cifrar("prueba");
         byte[] segundo = claves.cifrar("prueba");

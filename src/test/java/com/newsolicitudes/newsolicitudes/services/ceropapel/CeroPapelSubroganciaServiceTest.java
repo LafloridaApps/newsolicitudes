@@ -64,6 +64,7 @@ class CeroPapelSubroganciaServiceTest {
         private String perfiles;
         private String perfilesSubrogante;
         private String activacion;
+        private String reprogramacion;
         private String tipoRespuesta;
         private HttpStatus httpStatus;
         private Subrogancia registro;
@@ -73,7 +74,7 @@ class CeroPapelSubroganciaServiceTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({CeroPapelSubroganciaService.class, SubroganciaServiceImpl.class})
+    @Import({CeroPapelSubroganciaService.class, SubroganciaServiceImpl.class, ReprogramacionCeroPapelService.class})
     static class Config {
         @Bean CeroPapelConfiguracion configuracion(CeroPapelProperties properties) {
             return new CeroPapelConfiguracion() {
@@ -103,6 +104,7 @@ class CeroPapelSubroganciaServiceTest {
                         yield estado.registro;
                     }
                     case "existeSubrogancia" -> Optional.empty();
+                    case "existsByIdNotAndJefeDepartamentoAndIdDeptoAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual" -> false;
                     case "toString" -> "TestSubroganciaRepository";
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
@@ -169,6 +171,15 @@ class CeroPapelSubroganciaServiceTest {
             if (endpoint.endsWith("autenticacion.php")) {
                 return "{\"estado\":\"OK\",\"token\":\"test-token\"}";
             }
+            if (endpoint.endsWith("consultarProgramacionSubrogancia.php")) {
+                return """
+                        {"estado":"OK","estado_programacion":"pendiente","tare_id":456,"perf_id":123,
+                         "rut_subrogante":222,"fecha_inicio":"%s 00:00:00","fecha_fin":"%s 23:59:59"}
+                        """.formatted(estado.registro.getFechaInicio(), estado.registro.getFechaFin());
+            }
+            if (endpoint.endsWith("reprogramarSubrogancia.php")) {
+                return estado.reprogramacion;
+            }
             return endpoint.endsWith("getPerfilesRUT.php") ? estado.perfiles : estado.activacion;
         }
 
@@ -188,6 +199,64 @@ class CeroPapelSubroganciaServiceTest {
                 FechaUtils.fechaActual().plusDays(3), 111, 10L);
         subrogancia.setId(1L);
         estado.registro = subrogancia;
+    }
+
+    private ReprogramacionCeroPapelService.Solicitud cambio() {
+        subrogancia.setCeroPapelEstado("ENVIADA");
+        subrogancia.setCeroPapelPerfilId(123L);
+        subrogancia.setCeroPapelTareaId(456L);
+        return new ReprogramacionCeroPapelService.Solicitud(222,
+                FechaUtils.fechaActual().plusDays(4), FechaUtils.fechaActual().plusDays(5));
+    }
+
+    @Test void reemplazoConfirmadoActualizaTareaYPeriodo() {
+        var cambio = cambio();
+        estado.reprogramacion = """
+                {"estado":"OK","modo":"programada","tare_id_anterior":456,"perf_id":123,"tare_id":789}
+                """;
+        try (var ctx = crearContexto()) {
+            var resultado = ctx.getBean(ReprogramacionCeroPapelService.class).reprogramar(1L, cambio);
+            assertEquals(456L, resultado.tareaAnterior());
+            assertEquals(789L, subrogancia.getCeroPapelTareaId());
+            assertEquals(cambio.fechaInicio(), subrogancia.getFechaInicio());
+            assertEquals(cambio.fechaFin(), subrogancia.getFechaFin());
+            assertNull(subrogancia.getCeroPapelReprogramacionId());
+            assertTrue(estado.cuerpos.getLast().contains("\"tare_id\":456"));
+        }
+    }
+
+    @Test void reemplazoRechazadoConservaProgramacionOriginal() {
+        var cambio = cambio();
+        var original = subrogancia.getFechaInicio();
+        estado.reprogramacion = """
+                {"estado":"ERROR","codigo":"SUPERPOSICION"}
+                """;
+        try (var ctx = crearContexto()) {
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> ctx.getBean(ReprogramacionCeroPapelService.class).reprogramar(1L, cambio));
+            assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+            assertTrue(error.getReason().contains("SUPERPOSICION"));
+            assertEquals(original, subrogancia.getFechaInicio());
+            assertEquals(456L, subrogancia.getCeroPapelTareaId());
+            assertNull(subrogancia.getCeroPapelReprogramacionId());
+        }
+    }
+
+    @Test void reemplazoInciertoConservaReservaEImpideOtroEnvio() {
+        var cambio = cambio();
+        estado.reprogramacion = "<html>respuesta incompleta</html>";
+        try (var ctx = crearContexto()) {
+            var servicio = ctx.getBean(ReprogramacionCeroPapelService.class);
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> servicio.reprogramar(1L, cambio));
+            assertEquals(HttpStatus.BAD_GATEWAY, error.getStatusCode());
+            assertNotNull(subrogancia.getCeroPapelReprogramacionId());
+            assertEquals(456L, subrogancia.getCeroPapelTareaId());
+            int llamadas = estado.llamadas.size();
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> servicio.reprogramar(1L, cambio));
+            assertEquals(llamadas, estado.llamadas.size());
+        }
     }
 
     private AnnotationConfigApplicationContext crearContexto() {
@@ -252,22 +321,25 @@ class CeroPapelSubroganciaServiceTest {
     }
 
     @Test void errorExternoNoDeshaceRegistroLocal() {
-        estado.activacion = "{\"estado\":\"ERROR\",\"msg\":\"Período superpuesto\"}";
+        estado.activacion = "{\"estado\":\"ERROR\",\"codigo\":\"SUPERPOSICION\",\"msg\":\"Período superpuesto\"}";
         try (var ctx = crearContexto()) {
             publicar(ctx, false);
-            assertEquals("ERROR", subrogancia.getCeroPapelEstado());
+            assertEquals("RECHAZADA", subrogancia.getCeroPapelEstado());
             assertEquals(1, estado.guardados);
         }
     }
 
-    @Test void inicioHoyNoSeConvierteEnReemplazoIndefinido() {
+    @Test void inicioHoyConservaElTerminoAutomatico() {
         subrogancia.setFechaInicio(FechaUtils.fechaActual());
+        estado.activacion = "{\"estado\":\"OK\",\"modo\":\"inmediata_con_termino\",\"subr_id\":789,\"tare_id\":456}";
         try (var ctx = crearContexto()) {
             publicar(ctx, false);
-            assertTrue(estado.llamadas.isEmpty());
-            assertEquals("ERROR", subrogancia.getCeroPapelEstado());
+            assertEquals("ENVIADA", subrogancia.getCeroPapelEstado());
+            assertEquals(789L, subrogancia.getCeroPapelSubroganciaId());
+            assertEquals(456L, subrogancia.getCeroPapelTareaId());
         }
     }
+
     private SubroganciaRequest solicitudManual(boolean enviar) {
         var request = new SubroganciaRequest();
         request.setRutJefe(111);
@@ -310,7 +382,7 @@ class CeroPapelSubroganciaServiceTest {
     }
 
     @Test void altaConRechazoExternoConservaRegistroYEscribeLog() {
-        estado.activacion = "{\"estado\":\"ERROR\",\"msg\":\"Período superpuesto\"}";
+        estado.activacion = "{\"estado\":\"ERROR\",\"codigo\":\"SUPERPOSICION\",\"msg\":\"Período superpuesto\"}";
         var logger = (Logger) LoggerFactory.getLogger(CeroPapelSubroganciaService.class);
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
@@ -322,8 +394,13 @@ class CeroPapelSubroganciaServiceTest {
             var fin = subrogancia.getFechaFin();
             Long id = assertDoesNotThrow(() -> servicio.createSubrogancia(request, inicio, fin, 10L));
             assertEquals(estado.registro.getId(), id);
-            assertEquals("ERROR", estado.registro.getCeroPapelEstado());
+            assertEquals("RECHAZADA", estado.registro.getCeroPapelEstado());
             assertTrue(estado.registro.getCeroPapelDetalle().contains("Período superpuesto"));
+            assertTrue(estado.registro.getCeroPapelDetalle().contains("SUPERPOSICION"));
+            assertTrue(appender.list.stream().anyMatch(event ->
+                event.getFormattedMessage().contains("estado=ERROR codigo=SUPERPOSICION")));
+            assertTrue(appender.list.stream().noneMatch(event ->
+                event.getFormattedMessage().contains("Período superpuesto")));
             assertEquals(2, estado.guardados, "Alta local y actualización del resultado externo");
             assertTrue(appender.list.stream().anyMatch(event ->
                 event.getLevel() == Level.WARN
@@ -353,6 +430,11 @@ class CeroPapelSubroganciaServiceTest {
             assertTrue(mensajes.stream().anyMatch(m -> m.contains("origen=" + origen + " estado=ENVIADA")));
             assertTrue(mensajes.stream().anyMatch(m -> m.contains("api inicio") && m.contains("origen=" + origen)));
             assertTrue(mensajes.stream().anyMatch(m -> m.contains("api respuesta") && m.contains("origen=" + origen)));
+            String operacion = mensajes.stream()
+                .filter(m -> m.contains("envio inicio") && m.contains("operacionId="))
+                .findFirst().orElseThrow().split("operacionId=")[1];
+            assertTrue(mensajes.stream().filter(m -> m.contains("api inicio") || m.contains("api respuesta"))
+                .allMatch(m -> m.contains("operacionId=" + operacion)));
             assertTrue(mensajes.stream().noneMatch(m -> m.contains("test-token") || m.contains("test-password")));
             assertNull(MDC.get("ceroPapelOrigen"), "El contexto no debe filtrarse a otra operación");
         } finally {
@@ -494,8 +576,9 @@ class CeroPapelSubroganciaServiceTest {
         estado.activacion = "<html>Error del servidor</html>";
         try (var ctx = crearContexto()) {
             publicar(ctx, false);
-            assertEquals("ERROR", subrogancia.getCeroPapelEstado());
+            assertEquals("ENVIO_INCIERTO", subrogancia.getCeroPapelEstado());
             assertNull(subrogancia.getCeroPapelTareaId());
+            assertTrue(subrogancia.getCeroPapelDetalle().contains("referencia"));
         }
     }
 
@@ -515,7 +598,7 @@ class CeroPapelSubroganciaServiceTest {
         estado.activacion = "{\"estado\":\"ERROR\",\"msg\":\"El usuario subrogante no tiene un perfil activo en la institución del perfil a subrogar\"}";
         try (var ctx = crearContexto()) {
             publicar(ctx, false);
-            assertEquals("ERROR", subrogancia.getCeroPapelEstado());
+            assertEquals("RECHAZADA", subrogancia.getCeroPapelEstado());
             assertTrue(subrogancia.getCeroPapelDetalle().contains("institución del perfil a subrogar"));
             assertEquals(4, estado.llamadas.size());
             assertNull(subrogancia.getCeroPapelTareaId());

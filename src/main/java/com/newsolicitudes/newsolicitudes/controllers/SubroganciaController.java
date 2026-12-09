@@ -21,6 +21,8 @@ import com.newsolicitudes.newsolicitudes.dto.SubroganciaCreadaResponse;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
@@ -52,7 +54,8 @@ public class SubroganciaController {
         var registro = ceroPapel.consultarRegistro(id);
         return new SubroganciaCreadaResponse(
                 "Subrogancia guardada localmente", id,
-                registro.getCeroPapelEstado(), registro.getCeroPapelDetalle());
+                registro.getCeroPapelEstado(), registro.getCeroPapelDetalle(),
+                registro.getCeroPapelTareaId(), registro.getCeroPapelSubroganciaId());
     }
 
     @GetMapping("/{id}/perfiles-ceropapel")
@@ -86,6 +89,22 @@ public class SubroganciaController {
                 idDepto);
         return ResponseEntity.status(HttpStatus.OK).body(subrogancias);
 
+    }
+
+    public record PaginaSubrogancias(List<SearchSubroganciResponse> registros, int pagina, int tamano,
+            long totalRegistros, int totalPaginas) {}
+
+    @GetMapping("/search/pagina")
+    public PaginaSubrogancias buscarPagina(@RequestParam(required = false) Integer rutJefe,
+            @RequestParam(required = false) Integer subrogante, @RequestParam(required = false) Long idDepto,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "10") int tamano) {
+        if (pagina < 0 || tamano < 1 || tamano > 50 || (long) pagina * tamano > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La página o su tamaño no son válidos.");
+        }
+        var orden = Sort.by(Sort.Direction.DESC, "fechaFin", "id");
+        var resultado = subroganciasSearch.buscarPagina(rutJefe, subrogante, idDepto, PageRequest.of(pagina, tamano, orden));
+        return new PaginaSubrogancias(resultado.getContent(), resultado.getNumber(), resultado.getSize(),
+                resultado.getTotalElements(), resultado.getTotalPages());
     }
 
     @DeleteMapping("/{id}/delete")

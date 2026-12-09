@@ -2,6 +2,9 @@ package com.newsolicitudes.newsolicitudes.services.searchsubrogancia;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -23,17 +26,18 @@ public class SubroganciasSearchImpl implements SubroganciasSearch {
     @Override
     public List<SearchSubroganciResponse> buscarSubrogancia(Integer rutJefe, Integer subrogante, Long idDepto) {
 
-        // build a combined specification; each helper returns a conjunction when
-        // the parameter is null, so this works even if all filters are absent.
-        Specification<Subrogancia> spec = SubroganciaSpec.hasRutJefe(rutJefe)
-                .and(SubroganciaSpec.hasSubrogante(subrogante))
-                .and(SubroganciaSpec.hasDepartamento(idDepto));
-                
-
-        List<Subrogancia> list = subroganciaRepository.findAll(spec);
-
-        return searchMapper.mapToDto(list);
-
+        return searchMapper.mapToDto(subroganciaRepository.findAll(filtros(rutJefe, subrogante, idDepto)));
     }
 
+    @Override
+    public Page<SearchSubroganciResponse> buscarPagina(Integer rutJefe, Integer subrogante, Long idDepto, Pageable pagina) {
+        var resultado = subroganciaRepository.findAll(filtros(rutJefe, subrogante, idDepto), pagina);
+        return new PageImpl<>(searchMapper.mapToDto(resultado.getContent()), pagina, resultado.getTotalElements());
+    }
+
+    private Specification<Subrogancia> filtros(Integer rutJefe, Integer subrogante, Long idDepto) {
+        return SubroganciaSpec.hasRutJefe(rutJefe)
+                .and(SubroganciaSpec.hasSubrogante(subrogante))
+                .and(SubroganciaSpec.hasDepartamento(idDepto));
+    }
 }

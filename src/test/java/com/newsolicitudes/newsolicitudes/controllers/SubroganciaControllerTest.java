@@ -4,6 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
+import java.util.List;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.newsolicitudes.newsolicitudes.dto.SearchSubroganciResponse;
 import org.junit.jupiter.api.Test;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaCreadaResponse;
 import com.newsolicitudes.newsolicitudes.dto.SubroganciaRequest;
@@ -45,4 +52,34 @@ class SubroganciaControllerTest {
         orden.verify(local).createSubrogancia(request, request.getFechaInicio(), request.getFechaFin(), 10L);
         orden.verify(repository).findById(7L);
     }
+    @Test void paginaMantieneFiltroOrdenYTotal() {
+        var busqueda = mock(SubroganciasSearch.class);
+        var controller = new SubroganciaController(mock(SubroganciaService.class), busqueda,
+                null);
+        var pagina = PageRequest.of(1, 10, Sort.by(Sort.Direction.DESC, "fechaFin", "id"));
+        var registro = new SearchSubroganciResponse.Builder().idSubrogancia(7L)
+                .ceroPapel("PENDIENTE_PERFIL", null, null, null, true).build();
+        when(busqueda.buscarPagina(null, 1234, null, pagina))
+                .thenReturn(new PageImpl<>(List.of(registro), pagina, 11));
+
+        var respuesta = controller.buscarPagina(null, 1234, null, 1, 10);
+
+        assertEquals(1, respuesta.pagina());
+        assertEquals(10, respuesta.tamano());
+        assertEquals(11, respuesta.totalRegistros());
+        assertEquals(2, respuesta.totalPaginas());
+        assertEquals(List.of(registro), respuesta.registros());
+        verify(busqueda).buscarPagina(null, 1234, null, pagina);
+    }
+
+    @Test void rechazaTamanoSuperiorAlLimite() {
+        var busqueda = mock(SubroganciasSearch.class);
+        var controller = new SubroganciaController(mock(SubroganciaService.class), busqueda,
+                null);
+        var error = assertThrows(ResponseStatusException.class,
+                () -> controller.buscarPagina(null, null, null, 0, 51));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(busqueda);
+    }
+
 }

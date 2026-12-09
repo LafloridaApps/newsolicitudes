@@ -17,6 +17,8 @@ public class SearchSubroganciResponse {
         private final Long idSubrogancia;
         private final String ceroPapelEstado;
         private final String ceroPapelDetalle;
+        private final Long ceroPapelTareaId;
+        private final Long ceroPapelSubroganciaId;
         private final boolean puedeResolverCeroPapel;
 
         public String getNombreJefe() {
@@ -65,6 +67,8 @@ public class SearchSubroganciResponse {
 
         public String getCeroPapelEstado() { return ceroPapelEstado; }
         public String getCeroPapelDetalle() { return ceroPapelDetalle; }
+        public Long getCeroPapelTareaId() { return ceroPapelTareaId; }
+        public Long getCeroPapelSubroganciaId() { return ceroPapelSubroganciaId; }
         public boolean isPuedeResolverCeroPapel() { return puedeResolverCeroPapel; }
 
         private SearchSubroganciResponse(Builder builder) {
@@ -81,6 +85,8 @@ public class SearchSubroganciResponse {
                 this.idSubrogancia = builder.idSubrogancia;
                 this.ceroPapelEstado = builder.ceroPapelEstado;
                 this.ceroPapelDetalle = builder.ceroPapelDetalle;
+                this.ceroPapelTareaId = builder.ceroPapelTareaId;
+                this.ceroPapelSubroganciaId = builder.ceroPapelSubroganciaId;
                 this.puedeResolverCeroPapel = builder.puedeResolverCeroPapel;
 
         }
@@ -100,6 +106,8 @@ public class SearchSubroganciResponse {
                 private Long idSubrogancia;
                 private String ceroPapelEstado;
                 private String ceroPapelDetalle;
+                private Long ceroPapelTareaId;
+                private Long ceroPapelSubroganciaId;
                 private boolean puedeResolverCeroPapel;
 
                 public Builder nombreJefe(String nombreJefe) {
@@ -158,9 +166,11 @@ public class SearchSubroganciResponse {
                 }
 
 
-                public Builder ceroPapel(String estado, String detalle, boolean puedeResolver) {
+                public Builder ceroPapel(String estado, String detalle, Long tareaId, Long subroganciaId, boolean puedeResolver) {
                         this.ceroPapelEstado = estado;
                         this.ceroPapelDetalle = detalle;
+                        this.ceroPapelTareaId = tareaId;
+                        this.ceroPapelSubroganciaId = subroganciaId;
                         this.puedeResolverCeroPapel = puedeResolver;
                         return this;
                 }

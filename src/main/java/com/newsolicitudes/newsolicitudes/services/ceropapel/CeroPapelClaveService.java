@@ -13,6 +13,18 @@ import com.newsolicitudes.newsolicitudes.config.CeroPapelProperties;
 
 @Service
 public class CeroPapelClaveService {
+    static final class ErrorCifrado extends IllegalStateException {
+        ErrorCifrado(String mensaje) {
+            super(mensaje);
+        }
+    }
+
+    private static final String CONFIGURAR_CIFRADO =
+            "Configure CEROPAPEL_ENCRYPTION_KEY con 32 bytes en Base64 y reinicie el backend.";
+    private static final String CLAVE_IRRECUPERABLE =
+            "No se pudo descifrar la contraseña guardada de Cero Papel. Restaure la clave de cifrado original "
+                    + "o ingrese nuevamente la contraseña en la configuración.";
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private final CeroPapelProperties properties;
     public CeroPapelClaveService(CeroPapelProperties properties) { this.properties = properties; }
@@ -25,13 +37,13 @@ public class CeroPapelClaveService {
             byte[] encrypted = cipher.doFinal(clave.getBytes(StandardCharsets.UTF_8));
             return ByteBuffer.allocate(nonce.length + encrypted.length).put(nonce).put(encrypted).array();
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("No se pudo proteger la clave de Cero Papel", e);
+            throw new ErrorCifrado("No se pudo cifrar la contraseña de Cero Papel.");
         }
     }
 
     public String descifrar(byte[] valor) {
         if (valor.length == 0) return "";
-        if (valor.length < 28) throw new IllegalStateException("La clave protegida no es válida");
+        if (valor.length < 28) throw new ErrorCifrado(CLAVE_IRRECUPERABLE);
         try {
             var buffer = ByteBuffer.wrap(valor);
             byte[] nonce = new byte[12];
@@ -40,15 +52,18 @@ public class CeroPapelClaveService {
             buffer.get(encrypted);
             return new String(crearCipher(Cipher.DECRYPT_MODE, nonce).doFinal(encrypted), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("No se pudo recuperar la clave de Cero Papel", e);
+            throw new ErrorCifrado(CLAVE_IRRECUPERABLE);
         }
     }
 
     private Cipher crearCipher(int modo, byte[] nonce) throws GeneralSecurityException {
         byte[] key;
-        try { key = Base64.getDecoder().decode(properties.getEncryptionKey()); }
-        catch (IllegalArgumentException e) { throw new IllegalStateException("Configure CEROPAPEL_ENCRYPTION_KEY válida", e); }
-        if (key.length != 32) throw new IllegalStateException("Configure CEROPAPEL_ENCRYPTION_KEY de 32 bytes en Base64");
+        try {
+            key = Base64.getDecoder().decode(properties.getEncryptionKey());
+        } catch (IllegalArgumentException e) {
+            throw new ErrorCifrado(CONFIGURAR_CIFRADO);
+        }
+        if (key.length != 32) throw new ErrorCifrado(CONFIGURAR_CIFRADO);
         var cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(modo, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
         return cipher;

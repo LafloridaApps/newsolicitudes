@@ -66,7 +66,7 @@ public class ConfiguracionCeroPapelService implements CeroPapelConfiguracion {
     @Transactional(readOnly = true)
     public com.newsolicitudes.newsolicitudes.dto.CeroPapelClaveResponse consultarClave() {
         return new com.newsolicitudes.newsolicitudes.dto.CeroPapelClaveResponse(
-                claves.descifrar(buscar().getClaveCifrada()));
+                descifrarParaConfiguracion(buscar().getClaveCifrada()));
     }
 
     @Transactional
@@ -76,11 +76,7 @@ public class ConfiguracionCeroPapelService implements CeroPapelConfiguracion {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La configuración cambió. Actualice antes de guardar.");
         }
         String url = validarUrl(request.url());
-        byte[] clave = config.getClaveCifrada();
-        if (request.clave() != null && !request.clave().isEmpty()) clave = claves.cifrar(request.clave());
-        if (request.habilitada() && clave.length == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ingrese la clave antes de activar Cero Papel.");
-        }
+        byte[] clave = claveParaGuardar(config.getClaveCifrada(), request);
         config.setHabilitada(request.habilitada());
         config.setBaseUrl(url);
         config.setUsuario(request.usuario().trim());
@@ -90,6 +86,31 @@ public class ConfiguracionCeroPapelService implements CeroPapelConfiguracion {
         LoggerFactory.getLogger(getClass()).info("Configuración CeroPapel actualizada habilitada={} version={}",
                 guardada.isHabilitada(), guardada.getVersion());
         return respuesta(guardada);
+    }
+
+    private byte[] claveParaGuardar(byte[] actual, ConfiguracionCeroPapelRequest request) {
+        try {
+            if (request.clave() != null && !request.clave().isEmpty()) {
+                return claves.cifrar(request.clave());
+            }
+            if (request.habilitada()) {
+                if (actual.length == 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ingrese la clave antes de activar Cero Papel.");
+                }
+                claves.descifrar(actual);
+            }
+            return actual;
+        } catch (CeroPapelClaveService.ErrorCifrado error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage());
+        }
+    }
+
+    private String descifrarParaConfiguracion(byte[] valor) {
+        try {
+            return claves.descifrar(valor);
+        } catch (CeroPapelClaveService.ErrorCifrado error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage());
+        }
     }
 
     private String validarUrl(String valor) {

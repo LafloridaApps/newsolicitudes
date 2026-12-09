@@ -40,6 +40,38 @@ public class Subrogancia {
     @Column(length = 2000)
     private String ceroPapelDetalle;
 
+    private String ceroPapelReprogramacionId;
+    private Integer ceroPapelReprogramacionRut;
+    private LocalDate ceroPapelReprogramacionInicio;
+    private LocalDate ceroPapelReprogramacionFin;
+
+    public String getCeroPapelReprogramacionId() {
+        return ceroPapelReprogramacionId;
+    }
+
+    public Integer getCeroPapelReprogramacionRut() {
+        return ceroPapelReprogramacionRut;
+    }
+
+    public LocalDate getCeroPapelReprogramacionInicio() {
+        return ceroPapelReprogramacionInicio;
+    }
+
+    public LocalDate getCeroPapelReprogramacionFin() {
+        return ceroPapelReprogramacionFin;
+    }
+
+    public void registrarReprogramacion(String operacion, Integer rut, LocalDate inicio, LocalDate fin) {
+        ceroPapelReprogramacionId = operacion;
+        ceroPapelReprogramacionRut = rut;
+        ceroPapelReprogramacionInicio = inicio;
+        ceroPapelReprogramacionFin = fin;
+    }
+
+    public void limpiarReprogramacion() {
+        registrarReprogramacion(null, null, null, null);
+    }
+
     public Subrogancia() {
     }
 

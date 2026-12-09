@@ -79,12 +79,20 @@ Variables de despliegue:
 
 - CEROPAPEL_BASE_URL, CEROPAPEL_PASSWORD y CEROPAPEL_USUARIO: semilla inicial. Una vez creada la fila, las ediciones se guardan en la base y prevalecen sobre el entorno.
 - CEROPAPEL_HABILITADA: preferencia inicial, solo activa si hay URL y clave iniciales. Sin valores iniciales, el sistema arranca con configuración vacía y desactivada para completarla desde el panel.
-- CEROPAPEL_ENCRYPTION_KEY: 32 bytes aleatorios codificados en Base64. Se generó una clave local en .env; conservarla junto a los respaldos de configuración y compartirla entre las instancias del mismo despliegue. Cambiarla requiere recifrar las credenciales guardadas.
+- CEROPAPEL_ENCRYPTION_KEY: 32 bytes aleatorios codificados en Base64. Suministrarla al proceso del backend desde el entorno o el gestor de secretos. Conservarla junto a los respaldos de configuración y compartirla entre las instancias del mismo despliegue. Cambiarla requiere volver a guardar las credenciales con la clave nueva.
 - CEROPAPEL_HOSTS_PERMITIDOS: lista de hosts separados por coma; actualmente laflorida.demo.ceropapel.cl. Autorizar el host de producción en esta variable antes de pegar una URL de otro ambiente.
 
 Las ediciones y los cambios de estado quedan registrados sin URL, clave ni credenciales de sesión. Los endpoints de configuración rechazan cambios sin rutGestor válido o sin módulo (400/403), sin la cabecera de escritura (403), con URL no permitida o datos incompletos (400), y con versión desactualizada (409).
 
 La llamada externa toma URL y credenciales al iniciar una operación para no mezclar tokens de ambientes distintos. Antes de cada invocación HTTP se relee el interruptor en una transacción independiente, de modo que una desactivación evita los siguientes pasos de una operación en curso.
+
+## Recuperar el acceso a la contraseña guardada
+
+Si el panel devuelve HTTP 503 al mostrar la contraseña o activar la integración, comprobar que el proceso de NewSolicitudes recibe `CEROPAPEL_ENCRYPTION_KEY` y que su valor decodifica a 32 bytes. Esta variable contiene la clave de cifrado del backend. La contraseña de la cuenta de Cero Papel se guarda cifrada en la base.
+
+- Con la clave de cifrado original, volver a cargarla en el entorno y reiniciar NewSolicitudes.
+- Si se perdió la clave original, generar una nueva con `openssl rand -base64 32`, guardarla en el almacén de secretos local y cargarla al reiniciar. En el mantenedor, escribir la contraseña de la cuenta de Cero Papel en el campo **Clave**, guardar y activar. La clave de cifrado nueva permite guardar la contraseña de nuevo y no recupera la anterior.
+- El `.env` del repositorio está versionado. Mantener la clave de cifrado fuera de ese archivo y del historial de Git.
 
 ## Verificación ejecutada
 

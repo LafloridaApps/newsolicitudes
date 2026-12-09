@@ -48,6 +48,7 @@ public class SearchMapper {
                     .vrutSubrogante(vrutSubrogante)
                     .idSubrogancia(s.getId())
                     .ceroPapel(s.getCeroPapelEstado(), s.getCeroPapelDetalle(),
+                            s.getCeroPapelTareaId(), s.getCeroPapelSubroganciaId(),
                             "PENDIENTE_PERFIL".equals(s.getCeroPapelEstado())
                             || ("ERROR".equals(s.getCeroPapelEstado()) && s.getCeroPapelPerfilId() == null))
                     .build();
