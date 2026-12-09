@@ -63,7 +63,7 @@ class CalculadoraDiasServiceTest {
     }
 
     @Test
-    void descuentaMedioDiaEnCadaFechaEspecialIncluidaEnElRango() {
+    void cuentaDiasHabilesCompletosEnFeriadosYMediasJornadasEnAdministrativos() {
         LocalDate navidad = LocalDate.of(2026, 12, 25);
         LocalDate inicio = navidad.minusDays(1);
         LocalDate fin = navidad.withDayOfMonth(31);
@@ -72,14 +72,22 @@ class CalculadoraDiasServiceTest {
         solicitud.setFechaFin(fin);
         when(feriados.buscarFechas(inicio, fin)).thenReturn(Set.of(navidad));
 
-        assertEquals(4.0, calculadora.calcularDias(solicitud));
+        assertEquals(5.0, calculadora.calcularDias(solicitud));
         solicitud.setDiasCorridos(true);
         assertEquals(8.0, calculadora.calcularDias(solicitud));
+
+        solicitud.setTipoSolicitud("ADMINISTRATIVO");
+        solicitud.setDiasCorridos(false);
+        solicitud.setJornadaInicio("AM");
+        solicitud.setJornadaTermino("PM");
+        assertEquals(4.0, calculadora.calcularDias(solicitud));
     }
 
     @Test
     void buscaElDiaHabilAnteriorSiLaVisperaEsFinDeSemanaOFeriado() {
-        SolicitudRequest solicitud = solicitud("FERIADO");
+        SolicitudRequest solicitud = solicitud("ADMINISTRATIVO");
+        solicitud.setJornadaInicio("AM");
+        solicitud.setJornadaTermino("PM");
         LocalDate diaAntesNavidad = LocalDate.of(2022, 12, 23);
         LocalDate ultimoDeDiciembre = LocalDate.of(2022, 12, 31);
         solicitud.setFechaInicio(diaAntesNavidad);

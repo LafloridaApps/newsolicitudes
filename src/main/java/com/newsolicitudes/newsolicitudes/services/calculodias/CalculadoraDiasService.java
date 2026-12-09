@@ -26,7 +26,8 @@ public class CalculadoraDiasService {
             return calcularDiasCorridos(request);
         }
         String tipo = request.getTipoSolicitud();
-        if (!"ADMINISTRATIVO".equalsIgnoreCase(tipo) && !"FERIADO".equalsIgnoreCase(tipo)) {
+        boolean administrativo = "ADMINISTRATIVO".equalsIgnoreCase(tipo);
+        if (!administrativo && !"FERIADO".equalsIgnoreCase(tipo)) {
             return 0;
         }
 
@@ -34,9 +35,9 @@ public class CalculadoraDiasService {
         LocalDate fin = request.getFechaFin();
         contarDiasCorridos(inicio, fin);
         // Se necesitan los feriados posteriores al rango para hallar la última jornada hábil.
-        LocalDate finCalendario = fin.getMonth() == Month.DECEMBER ? fin.withDayOfMonth(31) : fin;
+        LocalDate finCalendario = administrativo && fin.getMonth() == Month.DECEMBER ? fin.withDayOfMonth(31) : fin;
         Set<LocalDate> feriados = feriadoRepository.buscarFechas(inicio, finCalendario);
-        return calcularHabiles(request, feriados);
+        return calcularHabiles(request, feriados, administrativo);
     }
 
     private double calcularDiasCorridos(SolicitudRequest request) {
@@ -57,17 +58,17 @@ public class CalculadoraDiasService {
         return ChronoUnit.DAYS.between(inicio, fin) + 1;
     }
 
-    private double calcularHabiles(SolicitudRequest request, Set<LocalDate> feriados) {
+    private double calcularHabiles(SolicitudRequest request, Set<LocalDate> feriados, boolean administrativo) {
         LocalDate inicio = request.getFechaInicio();
         LocalDate fin = request.getFechaFin();
         double dias = 0;
         boolean incluyeMediaJornada = false;
         for (LocalDate fecha = inicio; !fecha.isAfter(fin); fecha = fecha.plusDays(1)) {
-            double jornada = valorJornada(fecha, feriados);
+            double jornada = valorJornada(fecha, feriados, administrativo);
             dias += jornada;
             incluyeMediaJornada |= jornada == 0.5;
         }
-        if ("FERIADO".equalsIgnoreCase(request.getTipoSolicitud())) {
+        if (!administrativo) {
             return dias;
         }
         if (incluyeMediaJornada) {
@@ -81,8 +82,8 @@ public class CalculadoraDiasService {
     }
 
     private double ajustarJornadas(SolicitudRequest request, Set<LocalDate> feriados, double dias) {
-        double inicio = valorJornada(request.getFechaInicio(), feriados);
-        double fin = valorJornada(request.getFechaFin(), feriados);
+        double inicio = valorJornada(request.getFechaInicio(), feriados, true);
+        double fin = valorJornada(request.getFechaFin(), feriados, true);
         if ("PM".equalsIgnoreCase(request.getJornadaInicio()) && inicio > 0) {
             dias -= 0.5;
         }
@@ -92,11 +93,11 @@ public class CalculadoraDiasService {
         return dias;
     }
 
-    private double valorJornada(LocalDate fecha, Set<LocalDate> feriados) {
+    private double valorJornada(LocalDate fecha, Set<LocalDate> feriados, boolean administrativo) {
         if (!esDiaHabil(fecha, feriados)) {
             return 0;
         }
-        if (fecha.getMonth() != Month.DECEMBER || fecha.getDayOfMonth() == 25) {
+        if (!administrativo || fecha.getMonth() != Month.DECEMBER || fecha.getDayOfMonth() == 25) {
             return 1;
         }
         LocalDate limite = fecha.getDayOfMonth() < 25 ? fecha.withDayOfMonth(25)

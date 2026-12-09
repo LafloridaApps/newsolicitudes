@@ -139,7 +139,7 @@ public class SolicitudServiceImpl implements SolicitudService {
             RutaDerivacion ruta = determinarRutaDerivacion(request, departamentoActual);
 
             // 3. Calcular días y crear la entidad Solicitud principal.
-            double cantidadDias = calculadoraDiasService.calcularDias(request);
+            double cantidadDias = calcularDiasSolicitud(request, funcionario);
             validacionBloqueFeriado.validar(request, funcionario, cantidadDias);
             Solicitud solicitud = crearYGuardarSolicitud(request, funcionario.getRut(), funcionario.getCodDepto(),
                     cantidadDias);
@@ -182,6 +182,26 @@ public class SolicitudServiceImpl implements SolicitudService {
             throw new SolicitudException(
                     "Para Honorarios, no se pueden solicitar permisos con fechas anteriores al mes en curso.");
         }
+    }
+
+    private double calcularDiasSolicitud(SolicitudRequest request, FuncionarioResponseApi funcionario) {
+        Integer regimen = funcionario.getIdent();
+        boolean administrativoHonorarios = regimen != null && regimen > 1
+                && "ADMINISTRATIVO".equalsIgnoreCase(request.getTipoSolicitud());
+        String mensaje = "Para Honorarios, los permisos administrativos solo admiten días completos.";
+        if (administrativoHonorarios && !abarcaJornadaCompleta(request)) {
+            throw new SolicitudException(mensaje);
+        }
+        double dias = calculadoraDiasService.calcularDias(request);
+        if (administrativoHonorarios && dias % 1 != 0) {
+            throw new SolicitudException(mensaje);
+        }
+        return dias;
+    }
+
+    private boolean abarcaJornadaCompleta(SolicitudRequest request) {
+        return "AM".equalsIgnoreCase(request.getJornadaInicio())
+                && "PM".equalsIgnoreCase(request.getJornadaTermino());
     }
 
     private void validarSubroganciaObligatoria(SolicitudRequest request, DepartamentoResponse departamento) {
@@ -384,7 +404,7 @@ public class SolicitudServiceImpl implements SolicitudService {
             gestionarCambioDeEstado(solicitud, request);
 
             solicitudRepository.save(solicitud);
-        } catch (NotFoundException e) {
+        } catch (NotFoundException | SolicitudException e) {
             throw e;
         } catch (Exception e) {
             throw new SolicitudException(String.format("Error al actualizar la solicitud ID %s", idSolicitud), e);
@@ -414,7 +434,9 @@ public class SolicitudServiceImpl implements SolicitudService {
                 solicitudRequest.setJornadaTermino(solicitud.getJornadaTermino().name());
             }
 
-            double cantidadDias = calculadoraDiasService.calcularDias(solicitudRequest);
+            double cantidadDias = solicitud.getTipoSolicitud() == TipoSolicitud.ADMINISTRATIVO
+                    ? calcularDiasSolicitud(solicitudRequest, funcionarioService.getFuncionarioByRut(solicitud.getRut()))
+                    : calculadoraDiasService.calcularDias(solicitudRequest);
             solicitud.setCantidadDias(cantidadDias);
         }
     }
