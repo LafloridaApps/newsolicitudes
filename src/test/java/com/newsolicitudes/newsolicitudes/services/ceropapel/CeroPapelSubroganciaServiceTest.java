@@ -65,6 +65,7 @@ class CeroPapelSubroganciaServiceTest {
         private String perfilesSubrogante;
         private String activacion;
         private String reprogramacion;
+        private String consultaTarea;
         private String tipoRespuesta;
         private HttpStatus httpStatus;
         private Subrogancia registro;
@@ -172,6 +173,7 @@ class CeroPapelSubroganciaServiceTest {
                 return "{\"estado\":\"OK\",\"token\":\"test-token\"}";
             }
             if (endpoint.endsWith("consultarProgramacionSubrogancia.php")) {
+                if (estado.consultaTarea != null) return estado.consultaTarea;
                 return """
                         {"estado":"OK","estado_programacion":"pendiente","tare_id":456,"perf_id":123,
                          "rut_subrogante":222,"fecha_inicio":"%s 00:00:00","fecha_fin":"%s 23:59:59"}
@@ -199,6 +201,68 @@ class CeroPapelSubroganciaServiceTest {
                 FechaUtils.fechaActual().plusDays(3), 111, 10L);
         subrogancia.setId(1L);
         estado.registro = subrogancia;
+    }
+
+    @Test void altaManualCompruebaQueLaTareaQuedoPendienteSinVolverAEnviar() {
+        cambio();
+        estado.consultaTarea = """
+                {"estado":"OK","estado_programacion":"pendiente","modo":"programada","tare_id":456,
+                 "perf_id":123,"rut_subrogante":222,"fecha_inicio":"2027-01-02 00:00:00"}
+                """;
+        try (var ctx = crearContexto()) {
+            var consulta = ctx.getBean(CeroPapelSubroganciaService.class).verificarAltaManual(subrogancia);
+            assertEquals("pendiente", consulta.estadoProgramacion());
+            assertEquals("programada", consulta.modo());
+            assertEquals("2027-01-02 00:00:00", consulta.fechaInicio());
+            assertNotNull(consulta.referencia());
+            assertEquals(List.of("/inter/autenticacion.php", "/inter/consultarProgramacionSubrogancia.php"), estado.llamadas);
+        }
+    }
+
+    @Test void altaManualDistingueFallaDeEjecucionDelAltaAceptada() {
+        cambio();
+        estado.consultaTarea = """
+                {"estado":"OK","estado_programacion":"fallida","modo":"programada","tare_id":456,
+                 "perf_id":123,"rut_subrogante":222,"motivo":"Cambió el titular del cargo"}
+                """;
+        try (var ctx = crearContexto()) {
+            var consulta = ctx.getBean(CeroPapelSubroganciaService.class).verificarAltaManual(subrogancia);
+            assertEquals("fallida", consulta.estadoProgramacion());
+            assertEquals("Cambió el titular del cargo", consulta.motivo());
+            assertEquals("ENVIADA", subrogancia.getCeroPapelEstado());
+        }
+    }
+
+    @Test void altaManualConTerminoAutomaticoConfirmaInicioYSubrogancia() {
+        cambio();
+        subrogancia.setCeroPapelSubroganciaId(789L);
+        estado.consultaTarea = """
+                {"estado":"OK","estado_programacion":"iniciada","modo":"inmediata_con_termino","tare_id":456,
+                 "perf_id":123,"rut_subrogante":222,"subr_id":789,"fecha_inicio_real":"2027-01-02 10:30:00"}
+                """;
+        try (var ctx = crearContexto()) {
+            var consulta = ctx.getBean(CeroPapelSubroganciaService.class).verificarAltaManual(subrogancia);
+            assertEquals("iniciada", consulta.estadoProgramacion());
+            assertEquals("inmediata_con_termino", consulta.modo());
+            assertEquals(789L, consulta.subroganciaId());
+            assertEquals("2027-01-02 10:30:00", consulta.fechaInicioReal());
+        }
+    }
+
+    @Test void consultaInvalidaConservaElAltaAceptadaYEntregaReferencia() {
+        cambio();
+        estado.consultaTarea = """
+                {"estado":"OK","estado_programacion":"iniciada","modo":"programada","tare_id":999,
+                 "perf_id":123,"rut_subrogante":222,"subr_id":789}
+                """;
+        try (var ctx = crearContexto()) {
+            var consulta = ctx.getBean(CeroPapelSubroganciaService.class).verificarAltaManual(subrogancia);
+            assertNull(consulta.estadoProgramacion());
+            assertNull(consulta.subroganciaId());
+            assertNotNull(consulta.referencia());
+            assertEquals("ENVIADA", subrogancia.getCeroPapelEstado());
+            assertEquals(456L, subrogancia.getCeroPapelTareaId());
+        }
     }
 
     private ReprogramacionCeroPapelService.Solicitud cambio() {

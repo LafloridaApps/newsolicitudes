@@ -7,6 +7,9 @@ import com.newsolicitudes.newsolicitudes.entities.PerfilDepartamentoCeroPapel;
 import com.newsolicitudes.newsolicitudes.exceptions.SubroganciaException;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Set;
+import com.newsolicitudes.newsolicitudes.dto.SubroganciaCreadaResponse.ConsultaCeroPapel;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -28,6 +31,11 @@ import com.newsolicitudes.newsolicitudes.utlils.FechaUtils;
 @Service
 public class CeroPapelSubroganciaService {
     private static final String MDC_OPERACION = "ceroPapelOperacion";
+    private static final Duration PLAZO_VERIFICACION = Duration.ofSeconds(5);
+    private static final Set<String> ESTADOS_PROGRAMACION = Set.of(
+            "pendiente", "en_ejecucion", "iniciada", "finalizada", "cancelada", "fallida");
+    private static final Set<String> MODOS_CONSULTABLES = Set.of("programada", "inmediata_con_termino");
+    private static final String CONSULTAR_TAREA = "consultarProgramacionSubrogancia.php";
     private static final String ACTIVAR = "activarSubrogancia.php";
     private static final String MDC_REGISTRO = "ceroPapelRegistro";
     private static final String MDC_ORIGEN = "ceroPapelOrigen";
@@ -230,9 +238,13 @@ public class CeroPapelSubroganciaService {
     }
 
     private String autenticar() {
+        return autenticar(Duration.ofSeconds(30));
+    }
+
+    private String autenticar(Duration plazo) {
         if (conexion().clave().isBlank()) throw new IllegalStateException("Configure CEROPAPEL_PASSWORD en el servidor");
         Map<String, Object> auth = llamar("autenticacion.php", Map.of(
-                "usuario", conexion().usuario(), "pass", conexion().clave()));
+                "usuario", conexion().usuario(), "pass", conexion().clave()), plazo);
         verificar(auth);
         Object token = auth.get(TOKEN);
         if (token == null || token.toString().isBlank()) throw new IllegalStateException("CeroPapel no entregó token");
@@ -287,6 +299,58 @@ public class CeroPapelSubroganciaService {
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Subrogancia consultarRegistro(Long id) { return buscar(id); }
+
+    public ConsultaCeroPapel verificarAltaManual(Subrogancia registro) {
+        Long tarea = registro.getCeroPapelTareaId();
+        if (!"ENVIADA".equals(registro.getCeroPapelEstado()) || tarea == null) return null;
+
+        String referencia = java.util.UUID.randomUUID().toString();
+        try (var origen = org.slf4j.MDC.putCloseable(MDC_ORIGEN, "VERIFICACION_ALTA_MANUAL");
+                var local = org.slf4j.MDC.putCloseable(MDC_REGISTRO, registro.getId().toString());
+                var operacion = org.slf4j.MDC.putCloseable(MDC_OPERACION, referencia)) {
+            conexionActual.set(configuracion.obtenerConexion());
+            String token = autenticar(PLAZO_VERIFICACION);
+            var respuesta = llamar(CONSULTAR_TAREA, Map.of(TOKEN, token, TAREA_ID, tarea), PLAZO_VERIFICACION);
+            ConsultaCeroPapel consulta = verificarRespuestaTarea(registro, respuesta, referencia);
+            logger.info("CeroPapel tarea verificada operacionId={} subroganciaLocal={} tare_id={} estado_programacion={} subr_id={}",
+                    referencia, registro.getId(), tarea, consulta.estadoProgramacion(), consulta.subroganciaId());
+            return consulta;
+        } catch (RuntimeException error) {
+            logger.warn("CeroPapel tarea sin verificar operacionId={} subroganciaLocal={} tare_id={} tipo={}",
+                    referencia, registro.getId(), tarea, error.getClass().getSimpleName());
+            return new ConsultaCeroPapel(Instant.now(), referencia, null, null, null, null, null, null, null, null);
+        } finally {
+            conexionActual.remove();
+        }
+    }
+
+    private ConsultaCeroPapel verificarRespuestaTarea(Subrogancia registro, Map<String, Object> respuesta,
+            String referencia) {
+        verificar(respuesta);
+        String estado = texto(respuesta.get("estado_programacion"));
+        String modo = texto(respuesta.get("modo"));
+        Long subrogancia = numero(respuesta.get("subr_id"));
+        if (!registro.getCeroPapelTareaId().equals(numero(respuesta.get(TAREA_ID)))
+                || registro.getCeroPapelPerfilId() == null
+                || !registro.getCeroPapelPerfilId().equals(numero(respuesta.get(PERFIL_ID)))
+                || registro.getSubrogante() == null
+                || !Long.valueOf(registro.getSubrogante()).equals(numero(respuesta.get("rut_subrogante")))
+                || !ESTADOS_PROGRAMACION.contains(estado) || !MODOS_CONSULTABLES.contains(modo)
+                || (registro.getCeroPapelSubroganciaId() != null && !registro.getCeroPapelSubroganciaId().equals(subrogancia))) {
+            throw new IllegalStateException("La tarea consultada no coincide con el alta.");
+        }
+
+        String motivo = texto(respuesta.get("motivo"));
+        return new ConsultaCeroPapel(Instant.now(), referencia, estado, modo, subrogancia,
+                fechaRemota(respuesta, "fecha_inicio"), fechaRemota(respuesta, "fecha_fin"),
+                fechaRemota(respuesta, "fecha_inicio_real"), fechaRemota(respuesta, "fecha_termino_real"),
+                "fallida".equals(estado) && !motivo.isBlank() ? motivo.substring(0, Math.min(500, motivo.length())) : null);
+    }
+
+    private String fechaRemota(Map<String, Object> respuesta, String campo) {
+        String fecha = texto(respuesta.get(campo));
+        return fecha.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}") ? fecha : null;
+    }
 
     @Transactional(readOnly = true)
     public ComparadorPerfilCeroPapel.Opciones consultarOpciones(Long id) {
@@ -371,7 +435,7 @@ public class CeroPapelSubroganciaService {
     }
 
     private void validarProgramacionOriginal(ProgramacionOriginal original, String token) {
-        var tarea = llamar("consultarProgramacionSubrogancia.php", Map.of(TOKEN, token, TAREA_ID, original.tarea()));
+        var tarea = llamar(CONSULTAR_TAREA, Map.of(TOKEN, token, TAREA_ID, original.tarea()));
         verificar(tarea);
         if (!"pendiente".equals(tarea.get("estado_programacion"))
                 || !original.tarea().equals(numero(tarea.get(TAREA_ID)))
@@ -426,6 +490,10 @@ public class CeroPapelSubroganciaService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private Map<String, Object> llamar(String endpoint, Map<String, Object> body) {
+        return llamar(endpoint, body, Duration.ofSeconds(30));
+    }
+
+    private Map<String, Object> llamar(String endpoint, Map<String, Object> body, Duration plazo) {
         exigirHabilitada();
         String llamadaId = java.util.UUID.randomUUID().toString();
         String origen = java.util.Objects.requireNonNullElse(
@@ -439,7 +507,7 @@ public class CeroPapelSubroganciaService {
         try {
             var respuesta = clientBuilder.clone().baseUrl(conexion().url()).build().post().uri(endpoint)
                     .contentType(MediaType.APPLICATION_JSON).bodyValue(body).retrieve()
-                    .toEntity(String.class).block(Duration.ofSeconds(30));
+                    .toEntity(String.class).block(plazo);
             Map<String, Object> datos = leerRespuesta(endpoint, respuesta.getBody());
             logger.info("CeroPapel api respuesta operacionId={} llamadaId={} endpoint={} origen={} subroganciaLocal={} http={} estado={} codigo={} duracionMs={}",
                     operacionId, llamadaId, endpoint, origen, registro, respuesta.getStatusCode().value(),

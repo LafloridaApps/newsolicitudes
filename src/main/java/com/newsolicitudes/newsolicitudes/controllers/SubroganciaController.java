@@ -55,7 +55,8 @@ public class SubroganciaController {
         return new SubroganciaCreadaResponse(
                 "Subrogancia guardada localmente", id,
                 registro.getCeroPapelEstado(), registro.getCeroPapelDetalle(),
-                registro.getCeroPapelTareaId(), registro.getCeroPapelSubroganciaId());
+                registro.getCeroPapelTareaId(), registro.getCeroPapelSubroganciaId(), registro.getCeroPapelPerfilId(),
+                ceroPapel.verificarAltaManual(registro));
     }
 
     @GetMapping("/{id}/perfiles-ceropapel")
