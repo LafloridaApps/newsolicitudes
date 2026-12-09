@@ -116,25 +116,25 @@ La v1.12 documenta deduplicación por datos y devuelve `existente`. La integraci
 
 ## Informe de prueba del ingreso manual
 
-El formulario de App Feriados muestra el resultado del último ingreso manual después de guardar. Distingue el guardado en NewSolicitudes, el resultado del alta y el estado que Cero Papel informó en la consulta por `tare_id`. Si el proveedor acepta el alta, el backend verifica la tarea con una llamada de solo lectura fuera del guardado local. Si esa consulta falla, el alta conserva su estado y sus identificadores. El comprobante se puede descargar desde el formulario en texto para adjuntarlo a un informe.
+El formulario de App Feriados muestra el resultado del último ingreso manual después de guardar. Distingue el guardado en NewSolicitudes, el resultado del alta y el estado que Cero Papel informó en la consulta por `tare_id`. Si el proveedor acepta el alta, el backend verifica la tarea con una llamada de solo lectura fuera del guardado local. Si esa consulta falla, el alta conserva su estado y sus identificadores. La evidencia para el informe queda en **Resultados → Ver trazabilidad**.
 
 ### Evidencia comprobada con proveedor simulado
 
 | Caso | Resultado comprobado |
 |---|---|
 | Programación futura aceptada | La consulta devuelve la tarea pendiente y una referencia. La verificación solo se autentica y consulta la tarea. |
-| Inicio inmediato con término automático | La consulta informa que la subrogancia inició, devuelve el `subr_id` y registra la hora efectiva de inicio en el comprobante. |
+| Inicio inmediato con término automático | La consulta informa que la subrogancia inició, devuelve el `subr_id` y registra la hora efectiva de inicio en el resultado del ingreso. |
 | Tarea que no logra iniciar | La consulta devuelve `fallida` y el motivo del proveedor. El alta permanece aceptada. |
 | Respuesta de consulta con un identificador distinto | La verificación queda sin confirmar y conserva el `tare_id` del alta y la referencia para soporte. |
 | Rechazo de alta o respuesta incierta del envío | El registro local se conserva. El rechazo y la incertidumbre se muestran como resultados distintos. |
 
 ### Prueba de aceptación en el demo de La Florida
 
-Usar perfiles y fechas de prueba autorizados. Guardar el comprobante de cada ingreso y anotar ambiente, número local, tarea o subrogancia remota, hora y referencia de consulta. El comprobante corresponde a una observación en el momento del ingreso. Para una observación posterior, soporte consulta la tarea desde el servidor. Ninguna de las observaciones del proveedor real se ejecutó como parte de las pruebas simuladas que documenta esta sección.
+Usar perfiles y fechas de prueba autorizados. Anotar el ambiente, número local, tarea o subrogancia remota, hora y referencia de consulta desde **Ver trazabilidad**. El resultado del formulario corresponde a una observación en el momento del ingreso. Para una observación posterior, soporte consulta la tarea desde el servidor. Ninguna de las observaciones del proveedor real se ejecutó como parte de las pruebas simuladas que documenta esta sección.
 
-1. Crear una subrogancia manual con fecha futura. Esperar **Alta aceptada por Cero Papel** y **Pendiente de ejecución**. Guardar la referencia y consultar el mismo `tare_id` después de la hora programada.
+1. Crear una subrogancia manual con fecha futura. Esperar **Alta aceptada por Cero Papel** y **Pendiente de ejecución**. Anotar la referencia y consultar el mismo `tare_id` después de la hora programada.
 2. Crear otra que empiece el mismo día, con un perfil cuyo período no se superponga. Esperar **Subrogancia iniciada**, modalidad de inicio inmediato con término automático y ambos identificadores. Consultar nuevamente una vez transcurrido el término y comparar la hora efectiva.
-3. Revisar un rechazo conocido, como una superposición previamente preparada en demo. Confirmar que el comprobante muestra el registro local y el rechazo, y adjuntar el código informado.
+3. Revisar un rechazo conocido, como una superposición previamente preparada en demo. Confirmar que el resultado muestra el registro local y el rechazo, y adjuntar el código informado.
 4. Si el alta o la consulta aparece sin confirmar, correlacionar los logs con el número local y la referencia antes de enviar de nuevo o atribuir la falla. En una consulta posterior por tarea, `fallida` y su `motivo` acreditan el resultado que informó Cero Papel.
 
 La confirmación de la tarea en Cero Papel se verifica por separado de la disponibilidad del buzón en App Feriados. Para dar por aprobado el caso de negocio, comprobar ambos durante la vigencia y repetir la consulta después del fin.
