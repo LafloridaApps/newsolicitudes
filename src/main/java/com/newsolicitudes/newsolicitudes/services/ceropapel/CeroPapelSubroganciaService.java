@@ -118,11 +118,14 @@ public class CeroPapelSubroganciaService {
                         event.subroganciaId(), event.origen());
                 return;
             }
+            registrarTraza(null, "ENVIO", "INICIO", null, null, null);
             ejecutarEnvio(subrogancia);
             repository.save(subrogancia);
+            registrarTraza(null, "ENVIO", subrogancia.getCeroPapelEstado(), null, null, null);
             logger.info("CeroPapel envio fin subroganciaLocal={} origen={} estado={} operacionId={}",
                     event.subroganciaId(), event.origen(), subrogancia.getCeroPapelEstado(), org.slf4j.MDC.get(MDC_OPERACION));
         } catch (RuntimeException e) {
+            registrarTraza(null, "ENVIO", "ERROR_LOCAL", "PERSISTENCIA", null, null);
             // El alta local ya fue confirmada: el fallo posterior se informa mediante el log.
             logger.error("CeroPapel envio fallo subroganciaLocal={} origen={} tipo={}",
                     event.subroganciaId(), event.origen(), e.getClass().getSimpleName());
@@ -210,6 +213,11 @@ public class CeroPapelSubroganciaService {
             estadoError = "RECHAZADA";
         }
         subrogancia.setCeroPapelEstado(estadoError);
+        if (e instanceof CeroPapelClaveService.ErrorCifrado) {
+            registrarTraza(null, "CONFIGURACION", "ERROR_LOCAL", "ERROR_CIFRADO", null, null);
+        } else if (e instanceof SubroganciaException) {
+            registrarTraza(null, "VALIDACION", "ERROR_LOCAL", "VALIDACION_LOCAL", null, null);
+        }
         String detalle = detalleError(e);
         subrogancia.setCeroPapelDetalle(detalle == null ? "Error de integración" : detalle.substring(0, Math.min(1900, detalle.length())));
         // Los errores de transporte pueden contener datos de la petición: no imprimirlos completos.
@@ -312,10 +320,16 @@ public class CeroPapelSubroganciaService {
             String token = autenticar(PLAZO_VERIFICACION);
             var respuesta = llamar(CONSULTAR_TAREA, Map.of(TOKEN, token, TAREA_ID, tarea), PLAZO_VERIFICACION);
             ConsultaCeroPapel consulta = verificarRespuestaTarea(registro, respuesta, referencia);
+            registrarTraza(null, "VERIFICACION_TAREA", consulta.estadoProgramacion().toUpperCase(java.util.Locale.ROOT), null, null, null);
             logger.info("CeroPapel tarea verificada operacionId={} subroganciaLocal={} tare_id={} estado_programacion={} subr_id={}",
                     referencia, registro.getId(), tarea, consulta.estadoProgramacion(), consulta.subroganciaId());
             return consulta;
         } catch (RuntimeException error) {
+            try (var origen = org.slf4j.MDC.putCloseable(MDC_ORIGEN, "VERIFICACION_ALTA_MANUAL");
+                    var local = org.slf4j.MDC.putCloseable(MDC_REGISTRO, registro.getId().toString());
+                    var operacion = org.slf4j.MDC.putCloseable(MDC_OPERACION, referencia)) {
+                registrarTraza(null, "VERIFICACION_TAREA", "SIN_CONFIRMACION", null, null, null);
+            }
             logger.warn("CeroPapel tarea sin verificar operacionId={} subroganciaLocal={} tare_id={} tipo={}",
                     referencia, registro.getId(), tarea, error.getClass().getSimpleName());
             return new ConsultaCeroPapel(Instant.now(), referencia, null, null, null, null, null, null, null, null);
@@ -512,16 +526,21 @@ public class CeroPapelSubroganciaService {
             logger.info("CeroPapel api respuesta operacionId={} llamadaId={} endpoint={} origen={} subroganciaLocal={} http={} estado={} codigo={} duracionMs={}",
                     operacionId, llamadaId, endpoint, origen, registro, respuesta.getStatusCode().value(),
                     estadoSeguro(datos), codigoSeguro(datos), duracionMs(inicio));
+            registrarTraza(llamadaId, endpoint, estadoSeguro(datos), codigoSeguro(datos),
+                    respuesta.getStatusCode().value(), duracionMs(inicio));
             return datos;
         } catch (WebClientResponseException e) {
             int http = e.getStatusCode().value();
             String codigo = codigoHttp(endpoint, e);
             logger.warn("CeroPapel api error operacionId={} llamadaId={} endpoint={} subroganciaLocal={} http={} codigo={} resultado={} duracionMs={}",
                     operacionId, llamadaId, endpoint, registro, http, codigo,
-                    (ACTIVAR.equals(endpoint) || "reprogramarSubrogancia.php".equals(endpoint)) && (http >= 500 || http == 408) ? "INCIERTO" : "ERROR_HTTP", duracionMs(inicio));
+                    llamadaMutante(endpoint) && (http >= 500 || http == 408) ? "INCIERTO" : "ERROR_HTTP", duracionMs(inicio));
+            boolean rechazo = http >= 400 && http < 500 && http != 408 && !"SIN_CODIGO".equals(codigo);
+            registrarTraza(llamadaId, endpoint, llamadaMutante(endpoint) && !rechazo ? "INCIERTO" : "ERROR_HTTP",
+                    codigo, http, duracionMs(inicio));
             String detalle = "Cero Papel respondió HTTP " + http + " (" + codigo + ", referencia " + llamadaId + ").";
             if (ACTIVAR.equals(endpoint)) {
-                if (http >= 400 && http < 500 && http != 408 && !"SIN_CODIGO".equals(codigo)) {
+                if (rechazo) {
                     throw new AltaRechazada(detalle);
                 }
                 throw new AltaNoConfirmada(detalle);
@@ -529,12 +548,27 @@ public class CeroPapelSubroganciaService {
             throw new IllegalStateException(detalle);
         } catch (RuntimeException e) {
             logger.warn("CeroPapel api error operacionId={} llamadaId={} endpoint={} subroganciaLocal={} resultado={} tipo={} duracionMs={}",
-                    operacionId, llamadaId, endpoint, registro, (ACTIVAR.equals(endpoint) || "reprogramarSubrogancia.php".equals(endpoint)) ? "INCIERTO" : "SIN_CONFIRMACION",
+                    operacionId, llamadaId, endpoint, registro, llamadaMutante(endpoint) ? "INCIERTO" : "SIN_CONFIRMACION",
                     e.getClass().getSimpleName(), duracionMs(inicio));
+            registrarTraza(llamadaId, endpoint, llamadaMutante(endpoint) ? "INCIERTO" : "SIN_CONFIRMACION",
+                    null, null, duracionMs(inicio));
             String detalle = "No se obtuvo una respuesta válida de Cero Papel (referencia " + llamadaId + ").";
             if (ACTIVAR.equals(endpoint)) throw new AltaNoConfirmada(detalle);
             throw new IllegalStateException(detalle);
         }
+    }
+
+    private boolean llamadaMutante(String endpoint) {
+        return ACTIVAR.equals(endpoint) || "reprogramarSubrogancia.php".equals(endpoint);
+    }
+
+    private void registrarTraza(String llamada, String etapa, String resultado, String codigo, Integer http, Long duracion) {
+        String registro = org.slf4j.MDC.get(MDC_REGISTRO);
+        String operacion = org.slf4j.MDC.get(MDC_OPERACION);
+        if (registro == null || operacion == null) return;
+        String origen = org.slf4j.MDC.get(MDC_ORIGEN);
+        events.publishEvent(new TrazabilidadCeroPapelService.Evento(Long.valueOf(registro), Instant.now(), operacion,
+                llamada, origen, etapa, resultado, codigo, http, duracion));
     }
 
     private long duracionMs(long inicio) {

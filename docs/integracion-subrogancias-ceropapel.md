@@ -138,3 +138,14 @@ Usar perfiles y fechas de prueba autorizados. Guardar el comprobante de cada ing
 4. Si el alta o la consulta aparece sin confirmar, correlacionar los logs con el número local y la referencia antes de enviar de nuevo o atribuir la falla. En una consulta posterior por tarea, `fallida` y su `motivo` acreditan el resultado que informó Cero Papel.
 
 La confirmación de la tarea en Cero Papel se verifica por separado de la disponibilidad del buzón en App Feriados. Para dar por aprobado el caso de negocio, comprobar ambos durante la vigencia y repetir la consulta después del fin.
+
+## Trazabilidad desde Resultados
+
+```mermaid
+erDiagram
+    SUBROGANCIA ||--o{ SUBROGANCIA_CEROPAPEL_TRAZA : registra
+```
+
+La subrogancia conserva los identificadores y el estado local. Cada fila de trazabilidad representa una etapa de un intento y conserva solamente metadatos de diagnóstico. La consulta `GET /solicitudes/subrogancia/{id}/traza-ceropapel?pagina=0` requiere una sesión verificada y el módulo RRHH o CONFIGURACION CERO PAPEL. Usa un ID local positivo y una página desde cero. Devuelve el estado guardado, los identificadores disponibles y hasta 20 eventos por página, ordenados por el ID del evento más reciente primero. El índice compuesto acota la consulta al registro local. Las credenciales, los cuerpos de llamadas, los RUT y las trazas de excepciones quedan excluidos del historial.
+
+Aplicar [el DDL de la trazabilidad](sql/subrogancia-ceropapel-traza.sql) antes de publicar en ambientes con `ddl-auto=validate`. Los eventos se guardan en una transacción independiente después de que termina la transacción del envío. Los envíos previos a la instalación siguen disponibles en los logs del backend y su último estado guardado se muestra en la búsqueda.

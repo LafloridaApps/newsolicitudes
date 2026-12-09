@@ -340,6 +340,25 @@ class CeroPapelSubroganciaServiceTest {
         });
     }
 
+    @Test void altaPublicaTrazaCorrelacionadaParaCadaPaso() {
+        var trazas = new ArrayList<TrazabilidadCeroPapelService.Evento>();
+        try (var ctx = crearContexto()) {
+            ctx.addApplicationListener(evento -> {
+                if (evento instanceof org.springframework.context.PayloadApplicationEvent<?> dato
+                        && dato.getPayload() instanceof TrazabilidadCeroPapelService.Evento traza) {
+                    trazas.add(traza);
+                }
+            });
+            publicar(ctx, false);
+        }
+        assertEquals(6, trazas.size());
+        assertEquals("INICIO", trazas.getFirst().resultado());
+        assertEquals("ENVIADA", trazas.getLast().resultado());
+        assertEquals(1, trazas.stream().map(TrazabilidadCeroPapelService.Evento::operacionId).distinct().count());
+        assertTrue(trazas.stream().anyMatch(traza -> "activarSubrogancia.php".equals(traza.etapa())
+                && Integer.valueOf(200).equals(traza.estadoHttp()) && traza.llamadaId() != null));
+    }
+
     @Test void enviaSoloDespuesDelCommitYConservaIdentificadorExterno() {
         try (var ctx = crearContexto()) {
             publicar(ctx, false);
