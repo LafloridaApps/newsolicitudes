@@ -92,7 +92,7 @@ Para abrir un incidente, conservar la hora del evento, el ambiente, `subrogancia
 
 ## Prueba local de reprogramación
 
-La reprogramación está disponible por la ruta interna de soporte cuando se activa el perfil Spring `ceropapel-pruebas` y se configura `CEROPAPEL_LLAVE_SOPORTE` con una clave de prueba. Iniciar el backend local con `SERVER_ADDRESS=127.0.0.1`, agregar `ceropapel-pruebas` a sus perfiles activos y usar una base de datos local y credenciales de demo habilitadas para subrogancias. Hibernate incorpora las cuatro columnas de la reserva mediante el `ddl-auto=update` existente. La ruta interna está deshabilitada sin el perfil y el mantenedor web no envía la clave de soporte.
+La reprogramación está disponible por la ruta interna de soporte cuando se activa el perfil Spring `ceropapel-pruebas` y se configura `CEROPAPEL_LLAVE_SOPORTE` con una clave de prueba. Iniciar el backend local con `SERVER_ADDRESS=127.0.0.1`, agregar `ceropapel-pruebas` a sus perfiles activos y usar una base de datos local y credenciales de demo habilitadas para subrogancias. Hibernate incorpora las cuatro columnas de la reserva mediante el `ddl-auto=update` existente. Para entornos con `ddl-auto=validate`, aplicar antes el [DDL de reprogramación](sql/subrogancia-reprogramacion-ceropapel.sql) en la base de Solicitudes. La ruta interna está deshabilitada sin el perfil y el mantenedor web no envía la clave de soporte.
 
 Crear primero una subrogancia manual para un período futuro y comprobar mediante el comando de soporte que su tarea está `pendiente`. Usar el ID **local** de ese registro en la ruta y enviar siempre los tres datos del reemplazo. Los valores siguientes son de ejemplo. Elegir fechas futuras y un subrogante habilitado en el ambiente.
 

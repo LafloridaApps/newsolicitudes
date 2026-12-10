@@ -81,7 +81,7 @@ public class CambioDestinoDerivacionService {
         EstadoVigente vigente = exigirVigente(solicitudId, peticion.derivacionId());
         DepartamentoResponse destino = superiores(vigente.getIdDepto()).stream()
                 .filter(d -> d.getId().equals(peticion.destinoId())).findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                         "El destino debe ser un superior de la derivación vigente."));
         var tipo = flujo.determinaTipoDerivacionFinal(destino, FechaUtils.fechaActual());
         transaccion.executeWithoutResult(status -> {

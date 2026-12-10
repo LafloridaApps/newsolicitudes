@@ -36,18 +36,63 @@ public class SubroganciaCeroPapelTraza {
 
     protected SubroganciaCeroPapelTraza() {}
 
-    public SubroganciaCeroPapelTraza(Subrogancia subrogancia, Instant registradaEn, String operacionId,
-            String llamadaId, String origen, String etapa, String resultado, String codigo,
-            Integer estadoHttp, Long duracionMs) {
+    public record Datos(Instant registradaEn, String operacionId, String llamadaId, String origen,
+            String etapa, String resultado, String codigo, Integer estadoHttp, Long duracionMs) {}
+
+    public SubroganciaCeroPapelTraza(Subrogancia subrogancia, Datos datos) {
         this.subrogancia = subrogancia;
-        this.registradaEn = registradaEn;
-        this.operacionId = operacionId;
-        this.llamadaId = llamadaId;
-        this.origen = origen;
-        this.etapa = etapa;
-        this.resultado = resultado;
-        this.codigo = codigo;
-        this.estadoHttp = estadoHttp;
-        this.duracionMs = duracionMs;
+        this.registradaEn = datos.registradaEn();
+        this.operacionId = datos.operacionId();
+        this.llamadaId = datos.llamadaId();
+        this.origen = datos.origen();
+        this.etapa = datos.etapa();
+        this.resultado = datos.resultado();
+        this.codigo = datos.codigo();
+        this.estadoHttp = datos.estadoHttp();
+        this.duracionMs = datos.duracionMs();
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Subrogancia getSubrogancia() {
+        return subrogancia;
+    }
+
+    public Instant getRegistradaEn() {
+        return registradaEn;
+    }
+
+    public String getOperacionId() {
+        return operacionId;
+    }
+
+    public String getLlamadaId() {
+        return llamadaId;
+    }
+
+    public String getOrigen() {
+        return origen;
+    }
+
+    public String getEtapa() {
+        return etapa;
+    }
+
+    public String getResultado() {
+        return resultado;
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public Integer getEstadoHttp() {
+        return estadoHttp;
+    }
+
+    public Long getDuracionMs() {
+        return duracionMs;
     }
 }
