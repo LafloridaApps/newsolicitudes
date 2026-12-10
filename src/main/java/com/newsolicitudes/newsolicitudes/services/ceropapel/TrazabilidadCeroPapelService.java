@@ -46,9 +46,10 @@ public class TrazabilidadCeroPapelService {
     public void registrar(Evento evento) {
         try {
             escritura.executeWithoutResult(transaccion -> trazas.saveAndFlush(new SubroganciaCeroPapelTraza(
-                    subrogancias.getReferenceById(evento.subroganciaId()), evento.registradaEn(), evento.operacionId(),
-                    evento.llamadaId(), evento.origen(), evento.etapa(), evento.resultado(), evento.codigo(),
-                    evento.estadoHttp(), evento.duracionMs())));
+                    subrogancias.getReferenceById(evento.subroganciaId()),
+                    new SubroganciaCeroPapelTraza.Datos(evento.registradaEn(), evento.operacionId(),
+                            evento.llamadaId(), evento.origen(), evento.etapa(), evento.resultado(),
+                            evento.codigo(), evento.estadoHttp(), evento.duracionMs()))));
         } catch (RuntimeException error) {
             LOG.warn("CeroPapel traza no guardada subroganciaLocal={} operacionId={} tipo={}",
                     evento.subroganciaId(), evento.operacionId(), error.getClass().getSimpleName());

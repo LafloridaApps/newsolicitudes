@@ -53,4 +53,6 @@ public class CambioDestinoDerivacion {
     public Derivacion getNueva() { return nueva; }
     public String getRutOperador() { return rutOperador; }
     public LocalDateTime getFecha() { return fecha; }
+    public LocalDateTime getFechaRecepcionAnterior() { return fechaRecepcionAnterior; }
+    public Integer getRutRecepcionAnterior() { return rutRecepcionAnterior; }
 }
